@@ -464,7 +464,7 @@ export function PackPage() {
           )}
           <Button
             type="primary"
-            disabled={!order.data || !['PICKED', 'PACKED'].includes(order.data.status)}
+            disabled={order.data?.status !== 'PICKED'}
             onClick={() => setCreateOpen(true)}
           >
             {t('pack.action.create')}

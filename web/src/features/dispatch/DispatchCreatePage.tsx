@@ -218,13 +218,11 @@ export function DispatchCreatePage() {
           >
             <Select
               placeholder={t('dispatch.create.selectOrder')}
+              loading={packedOrders.isLoading}
               options={(packedOrders.data ?? []).map((order) => ({
                 value: order.orderNo,
                 label: `${order.orderNo} · ${order.customerName}`,
               }))}
-              notFoundContent={
-                packedOrders.isLoading ? t('common.refresh') : t('dispatch.create.noOrders')
-              }
             />
           </Form.Item>
 
@@ -258,7 +256,12 @@ export function DispatchCreatePage() {
             </Form.Item>
           </Space>
 
-          <Button type="primary" loading={create.isPending} onClick={() => void submit()}>
+          <Button
+            type="primary"
+            loading={create.isPending}
+            disabled={!watchedOrderNo || packages.isLoading}
+            onClick={() => void submit()}
+          >
             {t('dispatch.create.submit')}
           </Button>
         </Form>
