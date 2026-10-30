@@ -1,11 +1,31 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Alert, Button, Card, Form, Input, Space, Table, Tag, Typography } from 'antd';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Form,
+  Input,
+  Space,
+  Table,
+  Tag,
+  Timeline,
+  Typography,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { DispatchSummary } from '@wms/shared';
+import type {
+  DispatchStatus,
+  DispatchSummary,
+  TrackingEventStatus,
+} from '@wms/shared';
+import { db } from '../../lib/firebase';
 import { callFunction } from '../../lib/functions';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { statusLabel } from '../../i18n/statusLabels';
+import { formatDateTime, toDate } from '../../lib/format';
 
 interface SearchValues {
   dispatchNo?: string;
@@ -13,10 +33,79 @@ interface SearchValues {
   trackingNo?: string;
 }
 
+interface TrackingDetail {
+  dispatchNo: string;
+  orderNo: string;
+  status: DispatchStatus;
+  carrierName?: string;
+  plateNo?: string;
+  trackingNo?: string;
+  handedOverAt?: unknown;
+}
+
+interface DispatchPackageRow {
+  packageNo: string;
+  status: string;
+}
+
+interface TrackingEventRow {
+  id: string;
+  status: TrackingEventStatus;
+  location?: string;
+  description?: string;
+  occurredAt: unknown;
+  source: string;
+}
+
+async function fetchTrackingDetail(dispatchNo: string): Promise<TrackingDetail> {
+  const snap = await getDoc(doc(db, 'dispatchOrders', dispatchNo));
+  if (!snap.exists()) throw new Error('dispatch not found');
+  return {
+    dispatchNo: snap.id,
+    orderNo: String(snap.get('orderNo') ?? ''),
+    status: snap.get('status') as DispatchStatus,
+    carrierName: (snap.get('carrierName') as string | null) ?? undefined,
+    plateNo: (snap.get('plateNo') as string | null) ?? undefined,
+    trackingNo: (snap.get('trackingNo') as string | null) ?? undefined,
+    handedOverAt: snap.get('handedOverAt'),
+  };
+}
+
+async function fetchPackages(dispatchNo: string): Promise<DispatchPackageRow[]> {
+  const links = await getDocs(collection(db, 'dispatchOrders', dispatchNo, 'packages'));
+  const rows: DispatchPackageRow[] = [];
+  for (const link of links.docs) {
+    const pkg = await getDoc(doc(db, 'packages', link.id));
+    rows.push({
+      packageNo: link.id,
+      status: pkg.exists() ? String(pkg.get('status') ?? '') : '—',
+    });
+  }
+  return rows.sort((a, b) => a.packageNo.localeCompare(b.packageNo));
+}
+
+async function fetchEvents(dispatchNo: string): Promise<TrackingEventRow[]> {
+  const snap = await getDocs(collection(db, 'dispatchOrders', dispatchNo, 'trackingEvents'));
+  return snap.docs
+    .map((event) => ({
+      id: event.id,
+      status: event.get('status') as TrackingEventStatus,
+      location: (event.get('location') as string | null) ?? undefined,
+      description: (event.get('description') as string | null) ?? undefined,
+      occurredAt: event.get('occurredAt'),
+      source: String(event.get('source') ?? ''),
+    }))
+    .sort(
+      (a, b) =>
+        (toDate(a.occurredAt)?.getTime() ?? 0) - (toDate(b.occurredAt)?.getTime() ?? 0),
+    );
+}
+
 export function TrackingPage() {
   const { t, language } = useI18n();
   const [form] = Form.useForm<SearchValues>();
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<DispatchSummary | null>(null);
 
   const search = useMutation({
     mutationFn: (values: SearchValues) =>
@@ -25,6 +114,24 @@ export function TrackingPage() {
       setError(cause instanceof Error ? cause.message : t('tracking.error'));
     },
     onSuccess: () => setError(null),
+  });
+
+  const detail = useQuery({
+    queryKey: ['trackingDetail', selected?.dispatchNo],
+    queryFn: () => fetchTrackingDetail(selected!.dispatchNo),
+    enabled: Boolean(selected),
+  });
+
+  const packages = useQuery({
+    queryKey: ['trackingPackages', selected?.dispatchNo],
+    queryFn: () => fetchPackages(selected!.dispatchNo),
+    enabled: Boolean(selected),
+  });
+
+  const events = useQuery({
+    queryKey: ['trackingEvents', selected?.dispatchNo],
+    queryFn: () => fetchEvents(selected!.dispatchNo),
+    enabled: Boolean(selected),
   });
 
   const columns: ColumnsType<DispatchSummary> = [
@@ -39,7 +146,42 @@ export function TrackingPage() {
     { title: t('tracking.col.plate'), dataIndex: 'plateNo', render: (value) => value ?? t('common.dash') },
     { title: t('tracking.col.tracking'), dataIndex: 'trackingNo', render: (value) => value ?? t('common.dash') },
     { title: t('tracking.col.handedOverAt'), dataIndex: 'handedOverAt', render: (value) => value ?? t('common.dash') },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 110,
+      render: (_, row) => (
+        <Button size="small" onClick={() => setSelected(row)}>
+          {t('tracking.action.detail')}
+        </Button>
+      ),
+    },
   ];
+
+  const packageColumns: ColumnsType<DispatchPackageRow> = [
+    { title: t('dispatch.detail.packageNo'), dataIndex: 'packageNo' },
+    {
+      title: t('dispatch.detail.packageStatus'),
+      dataIndex: 'status',
+      render: (status: string) => <Tag>{statusLabel(language, status)}</Tag>,
+    },
+  ];
+
+  const timelineItems = (events.data ?? []).map((event) => ({
+    color: event.status === 'DELIVERED' ? 'green' : event.status === 'EXCEPTION' ? 'red' : 'blue',
+    children: (
+      <Space direction="vertical" size={0}>
+        <Typography.Text strong>
+          {statusLabel(language, event.status)}
+          {event.location ? ` · ${event.location}` : ''}
+        </Typography.Text>
+        {event.description && <Typography.Text>{event.description}</Typography.Text>}
+        <Typography.Text type="secondary">
+          {formatDateTime(event.occurredAt, language)} · {event.source}
+        </Typography.Text>
+      </Space>
+    ),
+  }));
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -83,6 +225,74 @@ export function TrackingPage() {
           }}
         />
       </Card>
+
+      <Drawer
+        title={`${t('tracking.detail.title')} · ${selected?.dispatchNo ?? ''}`}
+        width={720}
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        destroyOnClose
+      >
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          {detail.error && (
+            <Alert
+              type="error"
+              showIcon
+              message={t('tracking.detail.loadError')}
+              description={detail.error instanceof Error ? detail.error.message : undefined}
+            />
+          )}
+          {detail.data && (
+            <Descriptions column={2} size="small" bordered>
+              <Descriptions.Item label={t('tracking.detail.dispatch')}>
+                {detail.data.dispatchNo}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('tracking.detail.order')}>
+                {detail.data.orderNo}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('common.status')}>
+                <Tag>{statusLabel(language, detail.data.status)}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t('tracking.detail.carrier')}>
+                {detail.data.carrierName ?? t('common.dash')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('tracking.detail.plate')}>
+                {detail.data.plateNo ?? t('common.dash')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('tracking.detail.trackingNo')}>
+                {detail.data.trackingNo ?? t('common.dash')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('tracking.detail.handedOverAt')} span={2}>
+                {formatDateTime(detail.data.handedOverAt, language)}
+              </Descriptions.Item>
+            </Descriptions>
+          )}
+
+          <div>
+            <Typography.Title level={5}>{t('tracking.detail.packages')}</Typography.Title>
+            <Table
+              rowKey="packageNo"
+              size="small"
+              columns={packageColumns}
+              dataSource={packages.data ?? []}
+              loading={packages.isLoading}
+              pagination={false}
+              locale={{ emptyText: t('dispatch.detail.noPackages') }}
+            />
+          </div>
+
+          <div>
+            <Typography.Title level={5}>{t('tracking.detail.timeline')}</Typography.Title>
+            {timelineItems.length > 0 ? (
+              <Timeline items={timelineItems} />
+            ) : (
+              <Typography.Text type="secondary">
+                {t('tracking.detail.timelineEmpty')}
+              </Typography.Text>
+            )}
+          </div>
+        </Space>
+      </Drawer>
     </Space>
   );
 }

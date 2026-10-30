@@ -48,6 +48,26 @@ const en: Record<string, string> = {
   OUT_FOR_DELIVERY: 'Out for Delivery',
 };
 
+const shortageZh: Record<string, string> = {
+  OUT_OF_STOCK: '缺貨',
+  DAMAGED: '損壞',
+  MISSING: '遺失',
+  LOCATION_EMPTY: '庫位無貨',
+  OTHER: '其他',
+};
+
+const shortageEn: Record<string, string> = {
+  OUT_OF_STOCK: 'Out of Stock',
+  DAMAGED: 'Damaged',
+  MISSING: 'Missing',
+  LOCATION_EMPTY: 'Location Empty',
+  OTHER: 'Other',
+};
+
 export function statusLabel(language: Language, status: string): string {
   return (language === 'zh' ? zh : en)[status] ?? status;
+}
+
+export function shortageReasonLabel(language: Language, reason: string): string {
+  return (language === 'zh' ? shortageZh : shortageEn)[reason] ?? reason;
 }

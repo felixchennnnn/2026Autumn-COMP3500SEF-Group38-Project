@@ -1,6 +1,7 @@
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { Card, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { OrderStatus } from '@wms/shared';
 import { db } from '../../lib/firebase';
@@ -28,6 +29,7 @@ async function fetchPackedOrders(): Promise<OrderRow[]> {
 
 export function CoordinatorOrdersPage() {
   const { t, language } = useI18n();
+  const navigate = useNavigate();
   const orders = useQuery({ queryKey: ['orders', 'PACKED'], queryFn: fetchPackedOrders });
 
   const columns: ColumnsType<OrderRow> = [
@@ -44,6 +46,19 @@ export function CoordinatorOrdersPage() {
       title: t('orders.col.shortage'),
       dataIndex: 'hasShortage',
       render: (value: boolean) => (value ? <Tag color="red">{t('common.yes')}</Tag> : t('common.dash')),
+    },
+    {
+      title: t('common.actions'),
+      key: 'actions',
+      width: 160,
+      render: (_, row) => (
+        <Button
+          type="primary"
+          onClick={() => navigate(`/coordinator/dispatch-orders/new?orderNo=${encodeURIComponent(row.orderNo)}`)}
+        >
+          {t('orders.action.createDispatch')}
+        </Button>
+      ),
     },
   ];
 

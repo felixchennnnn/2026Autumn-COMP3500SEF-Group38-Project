@@ -1,20 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { Alert, Button, Card, Space, Table, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Drawer,
+  Input,
+  InputNumber,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { PickListStatus } from '@wms/shared';
+import {
+  SHORTAGE_REASONS,
+  type PickListStatus,
+  type ShortageReason,
+} from '@wms/shared';
 import { db } from '../../lib/firebase';
 import { callFunction } from '../../lib/functions';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../../i18n/LanguageProvider';
-import { statusLabel } from '../../i18n/statusLabels';
+import { shortageReasonLabel, statusLabel } from '../../i18n/statusLabels';
 
 interface PickListRow {
   pickListNo: string;
   orderNo: string;
   status: PickListStatus;
   version: number;
+}
+
+interface PickListItem {
+  id: string;
+  orderItemId: string;
+  skuCode: string;
+  name: string;
+  locationCode: string;
+  requiredQty: number;
+}
+
+interface LineState {
+  pickedQty: number;
+  reason?: ShortageReason;
+  note?: string;
 }
 
 const statusColor: Record<PickListStatus, string> = {
@@ -38,17 +71,49 @@ async function fetchPickLists(uid: string): Promise<PickListRow[]> {
     .sort((a, b) => a.pickListNo.localeCompare(b.pickListNo));
 }
 
+async function fetchPickItems(pickListNo: string): Promise<PickListItem[]> {
+  const snap = await getDocs(collection(db, 'pickLists', pickListNo, 'items'));
+  return snap.docs
+    .map((doc) => ({
+      id: doc.id,
+      orderItemId: String(doc.get('orderItemId') ?? ''),
+      skuCode: String(doc.get('skuCode') ?? ''),
+      name: String(doc.get('name') ?? ''),
+      locationCode: String(doc.get('locationCode') ?? ''),
+      requiredQty: Number(doc.get('requiredQty') ?? 0),
+    }))
+    .sort((a, b) => a.locationCode.localeCompare(b.locationCode));
+}
+
 export function PickListPage() {
   const { user } = useAuth();
   const { t, language } = useI18n();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [active, setActive] = useState<PickListRow | null>(null);
+  const [lines, setLines] = useState<Record<string, LineState>>({});
 
   const pickLists = useQuery({
     queryKey: ['pickLists', user?.uid],
     queryFn: () => fetchPickLists(user!.uid),
     enabled: Boolean(user),
   });
+
+  const items = useQuery({
+    queryKey: ['pickListItems', active?.pickListNo],
+    queryFn: () => fetchPickItems(active!.pickListNo),
+    enabled: Boolean(active),
+  });
+
+  useEffect(() => {
+    if (!active || !items.data) return;
+    setLines(
+      Object.fromEntries(
+        items.data.map((item) => [item.id, { pickedQty: item.requiredQty }]),
+      ),
+    );
+  }, [active, items.data]);
 
   const start = useMutation({
     mutationFn: (row: PickListRow) =>
@@ -65,6 +130,63 @@ export function PickListPage() {
     },
   });
 
+  const complete = useMutation({
+    mutationFn: (input: {
+      pickListNo: string;
+      version: number;
+      items: {
+        itemId: string;
+        pickedQty: number;
+        shortQty: number;
+        shortageReason?: ShortageReason;
+        shortageNote?: string;
+      }[];
+    }) =>
+      callFunction<typeof input, { pickListNo: string; status: string }>(
+        'completePickList',
+        input,
+      ),
+    onSuccess: () => {
+      setActionError(null);
+      setActive(null);
+      message.success(t('pick.complete.success'));
+      void queryClient.invalidateQueries({ queryKey: ['pickLists', user?.uid] });
+      void queryClient.invalidateQueries({ queryKey: ['pickListItems'] });
+    },
+    onError: (error) => {
+      setActionError(
+        error instanceof Error ? error.message : t('pick.error.complete'),
+      );
+    },
+  });
+
+  function submitComplete() {
+    if (!active || !items.data) return;
+    const payload: Parameters<typeof complete.mutate>[0]['items'] = [];
+    for (const item of items.data) {
+      const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+      const pickedQty = Math.max(0, Math.min(item.requiredQty, Math.trunc(line.pickedQty)));
+      const shortQty = item.requiredQty - pickedQty;
+      if (shortQty > 0 && !line.reason) {
+        setActionError(`${item.skuCode}: ${t('pick.validation.reason')}`);
+        return;
+      }
+      payload.push({
+        itemId: item.id,
+        pickedQty,
+        shortQty,
+        ...(shortQty > 0 && line.reason ? { shortageReason: line.reason } : {}),
+        ...(line.note?.trim() ? { shortageNote: line.note.trim() } : {}),
+      });
+    }
+    setActionError(null);
+    complete.mutate({
+      pickListNo: active.pickListNo,
+      version: active.version,
+      items: payload,
+    });
+  }
+
   const columns: ColumnsType<PickListRow> = [
     { title: t('pick.col.pickListNo'), dataIndex: 'pickListNo', key: 'pickListNo' },
     { title: t('pick.col.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
@@ -78,19 +200,141 @@ export function PickListPage() {
     },
     { title: t('pick.col.version'), dataIndex: 'version', key: 'version', width: 100 },
     {
-      title: '',
+      title: t('common.actions'),
       key: 'action',
-      width: 160,
-      render: (_, row) => (
-        <Button
-          type="primary"
-          disabled={row.status !== 'ASSIGNED'}
-          loading={start.isPending && start.variables?.pickListNo === row.pickListNo}
-          onClick={() => start.mutate(row)}
-        >
-          {t('pick.action.start')}
-        </Button>
+      width: 200,
+      render: (_, row) => {
+        if (row.status === 'ASSIGNED') {
+          return (
+            <Button
+              type="primary"
+              loading={start.isPending && start.variables?.pickListNo === row.pickListNo}
+              onClick={() => start.mutate(row)}
+            >
+              {t('pick.action.start')}
+            </Button>
+          );
+        }
+        if (row.status === 'IN_PROGRESS') {
+          return (
+            <Button type="primary" onClick={() => setActive(row)}>
+              {t('pick.action.complete')}
+            </Button>
+          );
+        }
+        if (row.status === 'COMPLETED') {
+          return (
+            <Button onClick={() => navigate(`/packer/orders/${row.orderNo}/pack`)}>
+              {t('pick.action.pack')}
+            </Button>
+          );
+        }
+        return <Typography.Text type="secondary">{t('common.dash')}</Typography.Text>;
+      },
+    },
+  ];
+
+  const itemColumns: ColumnsType<PickListItem> = [
+    {
+      title: t('pick.col.item'),
+      key: 'item',
+      render: (_, item) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>{item.skuCode}</Typography.Text>
+          <Typography.Text type="secondary">{item.name}</Typography.Text>
+        </Space>
       ),
+    },
+    { title: t('pick.col.location'), dataIndex: 'locationCode', width: 110 },
+    {
+      title: t('pick.col.requiredQty'),
+      dataIndex: 'requiredQty',
+      width: 90,
+    },
+    {
+      title: t('pick.col.pickedQty'),
+      key: 'pickedQty',
+      width: 130,
+      render: (_, item) => {
+        const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+        return (
+          <InputNumber
+            min={0}
+            max={item.requiredQty}
+            precision={0}
+            value={line.pickedQty}
+            onChange={(value) =>
+              setLines((prev) => ({
+                ...prev,
+                [item.id]: {
+                  ...(prev[item.id] ?? {}),
+                  pickedQty: typeof value === 'number' ? value : 0,
+                },
+              }))
+            }
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
+      title: t('pick.col.shortQty'),
+      key: 'shortQty',
+      width: 90,
+      render: (_, item) => {
+        const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+        const shortQty = Math.max(0, item.requiredQty - (line.pickedQty ?? 0));
+        return <Tag color={shortQty > 0 ? 'red' : 'default'}>{shortQty}</Tag>;
+      },
+    },
+    {
+      title: t('pick.col.reason'),
+      key: 'reason',
+      width: 170,
+      render: (_, item) => {
+        const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+        const shortQty = Math.max(0, item.requiredQty - (line.pickedQty ?? 0));
+        return (
+          <Select
+            allowClear
+            disabled={shortQty <= 0}
+            placeholder={shortQty > 0 ? t('pick.col.reason') : t('common.dash')}
+            value={line.reason}
+            onChange={(reason?: ShortageReason) =>
+              setLines((prev) => ({
+                ...prev,
+                [item.id]: { ...(prev[item.id] ?? { pickedQty: 0 }), reason },
+              }))
+            }
+            options={SHORTAGE_REASONS.map((reason) => ({
+              value: reason,
+              label: shortageReasonLabel(language, reason),
+            }))}
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
+      title: t('pick.col.note'),
+      key: 'note',
+      render: (_, item) => {
+        const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+        return (
+          <Input
+            value={line.note}
+            onChange={(event) =>
+              setLines((prev) => ({
+                ...prev,
+                [item.id]: {
+                  ...(prev[item.id] ?? { pickedQty: item.requiredQty }),
+                  note: event.target.value,
+                },
+              }))
+            }
+          />
+        );
+      },
     },
   ];
 
@@ -121,6 +365,60 @@ export function PickListPage() {
           locale={{ emptyText: t('pick.empty') }}
         />
       </Card>
+
+      <Drawer
+        title={t('pick.complete.title')}
+        width={900}
+        open={Boolean(active)}
+        onClose={() => setActive(null)}
+        destroyOnClose
+        extra={
+          <Space>
+            <Button onClick={() => setActive(null)}>{t('common.cancel')}</Button>
+            <Button
+              type="primary"
+              loading={complete.isPending}
+              onClick={submitComplete}
+              disabled={items.isLoading || !items.data?.length}
+            >
+              {t('pick.complete.submit')}
+            </Button>
+          </Space>
+        }
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Typography.Paragraph>
+            {active ? (
+              <>
+                {t('pick.col.pickListNo')}{' '}
+                <Typography.Text code>{active.pickListNo}</Typography.Text>
+                {' · '}
+                {t('pick.col.orderNo')}{' '}
+                <Typography.Text code>{active.orderNo}</Typography.Text>
+              </>
+            ) : null}
+          </Typography.Paragraph>
+          <Typography.Text type="secondary">{t('pick.complete.intro')}</Typography.Text>
+          {actionError && <Alert type="error" showIcon message={actionError} />}
+          {items.error && (
+            <Alert
+              type="error"
+              showIcon
+              message={t('pick.error.load')}
+              description={items.error instanceof Error ? items.error.message : undefined}
+            />
+          )}
+          <Table
+            rowKey="id"
+            size="small"
+            columns={itemColumns}
+            dataSource={items.data ?? []}
+            loading={items.isLoading}
+            pagination={false}
+            locale={{ emptyText: t('data.empty') }}
+          />
+        </Space>
+      </Drawer>
     </Space>
   );
 }

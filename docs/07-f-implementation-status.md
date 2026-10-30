@@ -96,13 +96,13 @@ npm run test:smoke       # 需 emulator + seed
 
 ### 3.1 功能
 
-- [ ] **標籤 PDF**：`generateLabel` 目前只寫 metadata，`pdfUrl` 回 `null`。要加 `pdfkit`／`bwip-js`，上傳 Storage，更新 `labels.pdfPath`。
-- [ ] **Packer 揀貨完成頁**：`PickListPage` 只有列表＋開始；完成表單（逐行 picked／short＋原因）未接。
-- [ ] **Pack 頁**：`PackPage` 是 placeholder；建立 package／加入品項／封箱／列印未接。
-- [ ] **Coordinator 建立派送 wizard**：`DispatchCreatePage` placeholder；選全部 LABELED packages、carrier／fleet／pickupAt、Idempotency-Key。
-- [ ] **Dispatch detail／assign／handover UI**：`DispatchDetailPage` placeholder。
-- [ ] **Tracking 詳情／時間軸／地圖**：`TrackingPage` 只有搜尋結果；詳情、timeline、Google Maps（P1）未接。
-- [ ] **Manager overview 真實統計**：目前是 0 的 placeholder。
+- [ ] **標籤 PDF**：`generateLabel` 目前只寫 metadata，`pdfUrl` 回 `null`。要加 `pdfkit`／`bwip-js`，上傳 Storage，更新 `labels.pdfPath`。前端目前提供瀏覽器列印版（非正式 PDF）。
+- [x] **Packer 揀貨完成頁**：`PickListPage` 已接完成表單（逐行 picked／short＋原因）。
+- [x] **Pack 頁**：`PackPage` 已接建立 package／加入品項／封箱／產生標籤（瀏覽器列印）。
+- [x] **Coordinator 建立派送 wizard**：`DispatchCreatePage` 已接 LABELED packages、carrier／fleet／pickupAt、Idempotency-Key。
+- [x] **Dispatch detail／assign／handover UI**：`DispatchDetailPage` 已接分配與交接。
+- [x] **Tracking 詳情／時間軸**：`TrackingPage` 已加詳情 drawer 與 timeline。**Google Maps（P1）未接。**
+- [x] **Manager overview 真實統計**：已接 Firestore count（待派送／進行中／今日交接）。
 - [ ] **E2E**：已有 API-level smoke（`tests/integration/smoke.ts`）；Playwright 瀏覽器 E2E 未建立。
 - [ ] **Google Maps**：P1；需要 API key。
 
