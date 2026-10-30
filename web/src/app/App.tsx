@@ -1,0 +1,130 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { Spin } from 'antd';
+import { AppLayout } from '../components/AppLayout';
+import { useAuth } from '../features/auth/AuthProvider';
+import { LoginPage } from '../features/auth/LoginPage';
+import { ForbiddenPage } from '../features/auth/ForbiddenPage';
+import { ProtectedRoute } from '../features/auth/ProtectedRoute';
+import { PickListPage } from '../features/fulfillment/PickListPage';
+import { PackPage } from '../features/fulfillment/PackPage';
+import { CoordinatorOrdersPage } from '../features/orders/CoordinatorOrdersPage';
+import { ManagerOverviewPage } from '../features/orders/ManagerOverviewPage';
+import { DispatchListPage } from '../features/dispatch/DispatchListPage';
+import { DispatchCreatePage } from '../features/dispatch/DispatchCreatePage';
+import { DispatchDetailPage } from '../features/dispatch/DispatchDetailPage';
+import { TrackingPage } from '../features/tracking/TrackingPage';
+import { DataInspectorPage } from '../features/admin/DataInspectorPage';
+import { roleHome } from '../lib/roles';
+
+function HomeRedirect() {
+  const { user, role, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh' }}>
+        <Spin />
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={roleHome(role)} replace />;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/403" element={<ForbiddenPage />} />
+
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route
+          path="/packer/pick-lists"
+          element={
+            <ProtectedRoute roles={['PACKER']}>
+              <PickListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/packer/orders/:orderNo/pack"
+          element={
+            <ProtectedRoute roles={['PACKER']}>
+              <PackPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coordinator/orders"
+          element={
+            <ProtectedRoute roles={['LOGISTICS_COORDINATOR', 'WAREHOUSE_MANAGER']}>
+              <CoordinatorOrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coordinator/dispatch-orders"
+          element={
+            <ProtectedRoute roles={['LOGISTICS_COORDINATOR', 'WAREHOUSE_MANAGER']}>
+              <DispatchListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coordinator/dispatch-orders/new"
+          element={
+            <ProtectedRoute roles={['LOGISTICS_COORDINATOR']}>
+              <DispatchCreatePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coordinator/dispatch-orders/:dispatchNo"
+          element={
+            <ProtectedRoute roles={['LOGISTICS_COORDINATOR', 'WAREHOUSE_MANAGER']}>
+              <DispatchDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tracking"
+          element={
+            <ProtectedRoute
+              roles={[
+                'PACKER',
+                'LOGISTICS_COORDINATOR',
+                'WAREHOUSE_MANAGER',
+                'WAREHOUSE_STAFF',
+              ]}
+            >
+              <TrackingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manager/overview"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
+              <ManagerOverviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/data"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
+              <DataInspectorPage />
+            </ProtectedRoute>
+          }
+        />
+      </Route>
+
+      <Route path="/" element={<HomeRedirect />} />
+      <Route path="*" element={<HomeRedirect />} />
+    </Routes>
+  );
+}

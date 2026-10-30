@@ -1,0 +1,447 @@
+/**
+ * Emulator-first seed for the WMS demo.
+ *
+ * Run:
+ *   npm run emulators
+ *   npm run seed
+ *
+ * The script refuses to run against a non-emulator Firestore unless
+ * ALLOW_REAL_SEED=true, because it deletes the F collections.
+ */
+const hasExplicitEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+process.env.GCLOUD_PROJECT ??= 'demo-wms';
+process.env.FIRESTORE_EMULATOR_HOST ??= 'localhost:8080';
+process.env.FIREBASE_AUTH_EMULATOR_HOST ??= 'localhost:9099';
+
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+
+if (!hasExplicitEmulator && process.env.ALLOW_REAL_SEED !== 'true') {
+  throw new Error('Refusing to seed a real Firestore. Use the emulator or set ALLOW_REAL_SEED=true.');
+}
+
+if (!getApps().length) initializeApp({ projectId: process.env.GCLOUD_PROJECT });
+
+const db = getFirestore();
+const auth = getAuth();
+
+const DAY = '20261030';
+const CREATED = Timestamp.fromDate(new Date('2026-10-30T01:00:00Z'));
+const PACKED_AT = Timestamp.fromDate(new Date('2026-10-30T03:00:00Z'));
+const HANDED_AT = Timestamp.fromDate(new Date('2026-10-30T05:00:00Z'));
+const IN_TRANSIT_AT = Timestamp.fromDate(new Date('2026-10-30T06:00:00Z'));
+const PICKUP_AT = Timestamp.fromDate(new Date('2026-10-30T04:00:00Z'));
+
+const COLLECTIONS = [
+  'users',
+  'allowedUsers',
+  'orders',
+  'orderCosts',
+  'pickLists',
+  'packages',
+  'labels',
+  'carriers',
+  'fleets',
+  'dispatchOrders',
+  'cargoHandovers',
+  'activeDispatchByOrder',
+  'packageDispatchLocks',
+  'idempotencyKeys',
+  'uniqueKeys',
+  'counters',
+  'auditLogs',
+  'inventory',
+  'stockMovements',
+];
+
+type SeedUser = { email: string; name: string; role: string };
+
+const USERS: SeedUser[] = [
+  { email: 'packer@wms.local', name: 'Demo Packer', role: 'PACKER' },
+  { email: 'coordinator@wms.local', name: 'Demo Coordinator', role: 'LOGISTICS_COORDINATOR' },
+  { email: 'manager@wms.local', name: 'Demo Manager', role: 'WAREHOUSE_MANAGER' },
+  { email: 'staff@wms.local', name: 'Demo Staff', role: 'WAREHOUSE_STAFF' },
+];
+
+async function clearCollections() {
+  for (const name of COLLECTIONS) {
+    await db.recursiveDelete(db.collection(name));
+  }
+}
+
+async function seedUsersAndRoles() {
+  const byRole: Record<string, string> = {};
+  for (const seed of USERS) {
+    let uid: string;
+    try {
+      const existing = await auth.getUserByEmail(seed.email);
+      uid = existing.uid;
+      await auth.updateUser(uid, { displayName: seed.name, password: 'Dev@12345' });
+    } catch {
+      const created = await auth.createUser({
+        email: seed.email,
+        password: 'Dev@12345',
+        displayName: seed.name,
+      });
+      uid = created.uid;
+    }
+    await auth.setCustomUserClaims(uid, { role: seed.role });
+    await db.doc(`users/${uid}`).set({
+      email: seed.email,
+      name: seed.name,
+      role: seed.role,
+      active: true,
+      createdAt: CREATED,
+      updatedAt: CREATED,
+    });
+    await db.doc(`allowedUsers/${seed.email}`).set({
+      email: seed.email,
+      name: seed.name,
+      role: seed.role,
+      active: true,
+      createdAt: CREATED,
+    });
+    byRole[seed.role] = uid;
+  }
+  return byRole;
+}
+
+async function seedMasterData(packerUid: string) {
+  await db.doc('carriers/CAR-01').set({
+    code: 'CAR-01',
+    name: 'Carrier A',
+    active: true,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  await db.doc('carriers/CAR-02').set({
+    code: 'CAR-02',
+    name: 'Carrier B',
+    active: true,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  await db.doc('fleets/FLT-01').set({
+    carrierId: 'CAR-01',
+    plateNo: 'ABC-1234',
+    driverName: 'Driver A',
+    driverPhone: '0900-000-001',
+    active: true,
+  });
+  await db.doc('fleets/FLT-02').set({
+    carrierId: 'CAR-01',
+    plateNo: 'ABC-5678',
+    driverName: 'Driver B',
+    driverPhone: '0900-000-002',
+    active: true,
+  });
+  await db.doc('fleets/FLT-03').set({
+    carrierId: 'CAR-02',
+    plateNo: 'XYZ-9999',
+    driverName: 'Driver C',
+    driverPhone: '0900-000-003',
+    active: false,
+  });
+
+  await db.doc('inventory/SKU-001').set({
+    skuId: 'SKU-001',
+    onHand: 100,
+    reserved: 20,
+    available: 80,
+    updatedAt: CREATED,
+  });
+  await db.doc('inventory/SKU-002').set({
+    skuId: 'SKU-002',
+    onHand: 50,
+    reserved: 10,
+    available: 40,
+    updatedAt: CREATED,
+  });
+  await db.doc('inventory/SKU-003').set({
+    skuId: 'SKU-003',
+    onHand: 30,
+    reserved: 5,
+    available: 25,
+    updatedAt: CREATED,
+  });
+
+  // Pick list for the ALLOCATED order.
+  await db.doc(`pickLists/PL-${DAY}-0001`).set({
+    pickListNo: `PL-${DAY}-0001`,
+    orderNo: `ORD-${DAY}-0001`,
+    assigneeId: packerUid,
+    assigneeName: 'Demo Packer',
+    status: 'ASSIGNED',
+    version: 1,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  for (const item of [
+    { id: 'SKU-001_LOC-A1', orderItemId: 'SKU-001', skuCode: 'SKU-001', name: 'Item One', locationCode: 'LOC-A1', requiredQty: 3 },
+    { id: 'SKU-001_LOC-A2', orderItemId: 'SKU-001', skuCode: 'SKU-001', name: 'Item One', locationCode: 'LOC-A2', requiredQty: 2 },
+    { id: 'SKU-002_LOC-B1', orderItemId: 'SKU-002', skuCode: 'SKU-002', name: 'Item Two', locationCode: 'LOC-B1', requiredQty: 3 },
+  ]) {
+    await db.doc(`pickLists/PL-${DAY}-0001/items/${item.id}`).set({
+      orderItemId: item.orderItemId,
+      skuCode: item.skuCode,
+      name: item.name,
+      locationCode: item.locationCode,
+      requiredQty: item.requiredQty,
+      pickedQty: 0,
+      shortQty: 0,
+      shortageReason: null,
+      shortageNote: null,
+    });
+  }
+}
+
+type ItemSeed = {
+  skuId: string;
+  skuCode: string;
+  name: string;
+  requiredQty: number;
+  pickedQty: number;
+  packagedQty: number;
+  packedQty: number;
+};
+
+async function seedOrder(
+  orderNo: string,
+  status: string,
+  customerName: string,
+  items: ItemSeed[],
+  hasShortage = false,
+) {
+  await db.doc(`orders/${orderNo}`).set({
+    orderNo,
+    status,
+    customerName,
+    warehouseId: 'WH-01',
+    hasShortage,
+    version: 1,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  for (const item of items) {
+    await db.doc(`orders/${orderNo}/items/${item.skuId}`).set({
+      orderItemId: item.skuId,
+      skuId: item.skuId,
+      skuCode: item.skuCode,
+      name: item.name,
+      requiredQty: item.requiredQty,
+      pickedQty: item.pickedQty,
+      packagedQty: item.packagedQty,
+      packedQty: item.packedQty,
+    });
+  }
+}
+
+async function seedPackage(
+  packageNo: string,
+  orderNo: string,
+  status: string,
+  items: { skuId: string; qty: number }[],
+  label = false,
+) {
+  await db.doc(`packages/${packageNo}`).set({
+    packageNo,
+    orderNo,
+    status,
+    note: null,
+    weightKg: 2.4,
+    lengthCm: 30,
+    widthCm: 20,
+    heightCm: 15,
+    sealedAt: status === 'OPEN' ? null : PACKED_AT,
+    version: 1,
+    createdAt: PACKED_AT,
+    updatedAt: PACKED_AT,
+  });
+  for (const item of items) {
+    await db.doc(`packages/${packageNo}/items/${item.skuId}`).set({
+      orderItemId: item.skuId,
+      qty: item.qty,
+    });
+  }
+  if (label) {
+    await db.doc(`labels/${packageNo}`).set({
+      packageNo,
+      barcode: packageNo,
+      format: 'PDF_A6_CODE128_QR',
+      pdfPath: `labels/${packageNo}.pdf`,
+      dispatchNo: null,
+      printedAt: PACKED_AT,
+      reprintCount: 0,
+      createdAt: PACKED_AT,
+      updatedAt: PACKED_AT,
+    });
+  }
+}
+
+async function seedDispatch(
+  dispatchNo: string,
+  orderNo: string,
+  status: string,
+  packageNos: string[],
+  options: {
+    carrierId?: string;
+    carrierName?: string;
+    fleetId?: string;
+    plateNo?: string;
+    trackingNo?: string;
+    handedOverAt?: Timestamp | null;
+  } = {},
+) {
+  await db.doc(`dispatchOrders/${dispatchNo}`).set({
+    dispatchNo,
+    orderNo,
+    status,
+    carrierId: options.carrierId ?? null,
+    carrierName: options.carrierName ?? null,
+    fleetId: options.fleetId ?? null,
+    plateNo: options.plateNo ?? null,
+    pickupAt: options.carrierId ? PICKUP_AT : null,
+    trackingNo: options.trackingNo ?? null,
+    handedOverAt: options.handedOverAt ?? null,
+    version: options.carrierId ? 2 : 1,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  for (const packageNo of packageNos) {
+    await db.doc(`dispatchOrders/${dispatchNo}/packages/${packageNo}`).set({
+      packageNo,
+      active: true,
+      addedAt: CREATED,
+    });
+    await db.doc(`packageDispatchLocks/${packageNo}`).set({
+      packageNo,
+      dispatchNo,
+      active: true,
+      updatedAt: CREATED,
+    });
+  }
+  await db.doc(`activeDispatchByOrder/${orderNo}`).set({
+    orderNo,
+    dispatchNo,
+    active: true,
+    updatedAt: CREATED,
+  });
+  if (options.trackingNo) {
+    await db.doc(`uniqueKeys/trackingNo_${options.trackingNo}`).set({
+      type: 'trackingNo',
+      value: options.trackingNo,
+      entityId: dispatchNo,
+      createdAt: CREATED,
+    });
+  }
+}
+
+async function main() {
+  await clearCollections();
+  const uids = await seedUsersAndRoles();
+  const packerUid = uids.PACKER!;
+  await seedMasterData(packerUid);
+
+  const baseItems: ItemSeed[] = [
+    { skuId: 'SKU-001', skuCode: 'SKU-001', name: 'Item One', requiredQty: 5, pickedQty: 0, packagedQty: 0, packedQty: 0 },
+    { skuId: 'SKU-002', skuCode: 'SKU-002', name: 'Item Two', requiredQty: 3, pickedQty: 0, packagedQty: 0, packedQty: 0 },
+  ];
+
+  await seedOrder(`ORD-${DAY}-0001`, 'ALLOCATED', 'Customer A', baseItems);
+
+  await seedOrder(`ORD-${DAY}-0002`, 'PICKED', 'Customer B', [
+    { ...baseItems[0]!, pickedQty: 5 },
+    { ...baseItems[1]!, pickedQty: 3 },
+  ]);
+
+  await seedOrder(`ORD-${DAY}-0003`, 'PACKED', 'Customer C', [
+    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+  ]);
+  await seedPackage(`PKG-${DAY}-0001`, `ORD-${DAY}-0003`, 'LABELED', [{ skuId: 'SKU-001', qty: 3 }], true);
+  await seedPackage(`PKG-${DAY}-0002`, `ORD-${DAY}-0003`, 'LABELED', [
+    { skuId: 'SKU-001', qty: 2 },
+    { skuId: 'SKU-002', qty: 3 },
+  ], true);
+
+  await seedOrder(`ORD-${DAY}-0004`, 'READY_TO_DISPATCH', 'Customer D', [
+    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+  ]);
+  await seedPackage(`PKG-${DAY}-0003`, `ORD-${DAY}-0004`, 'LABELED', [{ skuId: 'SKU-001', qty: 5 }], true);
+  await seedPackage(`PKG-${DAY}-0004`, `ORD-${DAY}-0004`, 'LABELED', [{ skuId: 'SKU-002', qty: 3 }], true);
+  await seedDispatch(`DSP-${DAY}-0001`, `ORD-${DAY}-0004`, 'ASSIGNED', [
+    `PKG-${DAY}-0003`,
+    `PKG-${DAY}-0004`,
+  ], {
+    carrierId: 'CAR-01',
+    carrierName: 'Carrier A',
+    fleetId: 'FLT-01',
+    plateNo: 'ABC-1234',
+    trackingNo: 'TRK-0001',
+  });
+
+  await seedOrder(`ORD-${DAY}-0005`, 'DISPATCHED', 'Customer E', [
+    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+  ]);
+  await seedPackage(`PKG-${DAY}-0005`, `ORD-${DAY}-0005`, 'LABELED', [
+    { skuId: 'SKU-001', qty: 5 },
+    { skuId: 'SKU-002', qty: 3 },
+  ], true);
+  await seedDispatch(`DSP-${DAY}-0002`, `ORD-${DAY}-0005`, 'IN_TRANSIT', [
+    `PKG-${DAY}-0005`,
+  ], {
+    carrierId: 'CAR-01',
+    carrierName: 'Carrier A',
+    fleetId: 'FLT-02',
+    plateNo: 'ABC-5678',
+    trackingNo: 'TRK-0002',
+    handedOverAt: HANDED_AT,
+  });
+  await db.doc(`cargoHandovers/DSP-${DAY}-0002`).set({
+    dispatchNo: `DSP-${DAY}-0002`,
+    orderNo: `ORD-${DAY}-0005`,
+    confirmedBy: uids.LOGISTICS_COORDINATOR,
+    receiverName: 'Receiver E',
+    handoverAt: HANDED_AT,
+    note: null,
+    hasDiscrepancy: false,
+    discrepancyNote: null,
+    signaturePath: null,
+    createdAt: HANDED_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0002/trackingEvents/SEED_1`).set({
+    status: 'IN_TRANSIT',
+    location: 'Taipei Hub',
+    description: 'Seed in-transit event',
+    occurredAt: IN_TRANSIT_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: IN_TRANSIT_AT,
+  });
+
+  await db.doc(`counters/package-${DAY}`).set({
+    value: 5,
+    updatedAt: CREATED,
+  });
+  await db.doc(`counters/dispatch-${DAY}`).set({
+    value: 2,
+    updatedAt: CREATED,
+  });
+
+  console.log('Seed complete:');
+  console.log(JSON.stringify({
+    users: USERS.map((user) => `${user.email} / Dev@12345 (${user.role})`),
+    orders: 5,
+    packages: 5,
+    dispatches: 2,
+    note: 'Start emulators first; then run npm run seed.',
+  }, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

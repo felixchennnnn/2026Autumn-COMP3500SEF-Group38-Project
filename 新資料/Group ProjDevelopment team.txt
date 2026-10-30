@@ -1,0 +1,5 @@
+Login: Google personal account
+Map:Google map JS API
+Style:CSS (what exact style)
+Frontend: js
+Database(backend): Google firebase

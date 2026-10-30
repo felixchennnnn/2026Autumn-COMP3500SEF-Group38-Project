@@ -1,0 +1,35 @@
+name: wms
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: wms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wms_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-wms}
+      TZ: Asia/Taipei
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - wms_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wms} -d ${POSTGRES_DB:-wms}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  adminer:
+    image: adminer:4
+    container_name: wms-adminer
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  wms_pgdata:

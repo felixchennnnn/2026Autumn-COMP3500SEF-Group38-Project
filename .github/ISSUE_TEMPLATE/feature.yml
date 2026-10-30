@@ -1,0 +1,32 @@
+name: Feature
+description: 建立功能 issue
+title: "feat: "
+labels: ["feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目標
+      description: 這個 issue 要完成什麼？
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 驗收條件
+      description: 列出可測試的條件（happy path + 失敗案例）
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 範圍
+      options:
+        - Firestore schema/rules
+        - Cloud Functions
+        - React web
+        - seed
+        - CI/deploy
+        - docs
+    validations:
+      required: true

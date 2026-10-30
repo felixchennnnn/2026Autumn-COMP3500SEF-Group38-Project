@@ -1,0 +1,142 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role() { return request.auth.token.role; }
+    function isManager() { return role() == 'WAREHOUSE_MANAGER'; }
+    function isStaff() { return role() == 'WAREHOUSE_STAFF'; }
+    function isPacker() { return role() == 'PACKER'; }
+    function isCoordinator() { return role() == 'LOGISTICS_COORDINATOR'; }
+    function isFulfillment() { return isPacker() || isCoordinator() || isManager(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isManager());
+      allow write: if false;
+    }
+
+    match /allowedUsers/{email} {
+      allow read, write: if false; // Admin SDK only
+    }
+
+    match /orders/{orderNo} {
+      allow read: if isManager()
+        || (isCoordinator() && resource.data.status in [
+              'PACKED', 'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED'])
+        || (isPacker() && resource.data.status in [
+              'ALLOCATED', 'PICKING', 'PICKED', 'PACKED',
+              'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED']);
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if isManager()
+          || (isCoordinator() && get(/databases/$(database)/documents/orders/$(orderNo)).data.status in [
+                'PACKED', 'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED'])
+          || (isPacker() && get(/databases/$(database)/documents/orders/$(orderNo)).data.status in [
+                'ALLOCATED', 'PICKING', 'PICKED', 'PACKED',
+                'READY_TO_DISPATCH', 'DISPATCHED', 'DELIVERED']);
+        allow write: if false;
+      }
+    }
+
+    match /orderCosts/{orderNo} {
+      allow read: if isManager();
+      allow write: if false;
+    }
+
+    match /pickLists/{pickListNo} {
+      allow read: if isManager()
+        || (isPacker() && resource.data.assigneeId == request.auth.uid);
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if isManager()
+          || (isPacker()
+              && get(/databases/$(database)/documents/pickLists/$(pickListNo)).data.assigneeId == request.auth.uid);
+        allow write: if false;
+      }
+    }
+
+    match /packages/{packageNo} {
+      allow read: if isFulfillment();
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if isFulfillment();
+        allow write: if false;
+      }
+    }
+
+    match /labels/{packageNo} {
+      allow read: if isFulfillment();
+      allow write: if false;
+    }
+
+    match /carriers/{carrierId} {
+      allow read: if isManager() || isCoordinator();
+      allow write: if false;
+    }
+
+    match /fleets/{fleetId} {
+      allow read: if isManager() || isCoordinator();
+      allow write: if false;
+    }
+
+    match /dispatchOrders/{dispatchNo} {
+      allow read: if isManager()
+        || isCoordinator()
+        || (isPacker() && resource.data.status in [
+              'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+      allow write: if false;
+
+      match /packages/{packageNo} {
+        allow read: if isManager() || isCoordinator()
+          || (isPacker() && get(/databases/$(database)/documents/dispatchOrders/$(dispatchNo)).data.status in [
+                'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+        allow write: if false;
+      }
+
+      match /trackingEvents/{eventId} {
+        allow read: if isManager() || isCoordinator()
+          || (isPacker() && get(/databases/$(database)/documents/dispatchOrders/$(dispatchNo)).data.status in [
+                'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+        allow write: if false;
+      }
+    }
+
+    match /cargoHandovers/{dispatchNo} {
+      allow read: if isManager() || isCoordinator();
+      allow write: if false;
+    }
+
+    match /activeDispatchByOrder/{orderNo} {
+      allow read: if isManager() || isCoordinator();
+      allow write: if false;
+    }
+
+    match /packageDispatchLocks/{packageNo} {
+      allow read, write: if false;
+    }
+
+    match /idempotencyKeys/{key} {
+      allow read, write: if false;
+    }
+
+    match /uniqueKeys/{key} {
+      allow read, write: if false;
+    }
+
+    match /counters/{name} {
+      allow read, write: if false;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if isManager();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

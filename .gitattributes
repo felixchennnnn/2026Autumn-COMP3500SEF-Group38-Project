@@ -1,0 +1,26 @@
+# 統一使用 LF，避免 Windows / macOS 成員產生整檔 diff
+* text=auto eol=lf
+
+# 明確指定 binary，避免 Git 嘗試轉換
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.zip binary
+
+# lockfile 用 LF，確保跨平台一致
+pnpm-lock.yaml text eol=lf
+
+# Windows 批次檔用 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf

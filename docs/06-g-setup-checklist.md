@@ -1,0 +1,242 @@
+# 06 — G 的 Firebase／GitHub 設定 Checklist
+
+> 對象：G（整合、CI、部署）。  
+> 目標：把本機 scaffold 變成可協作、可 CI、可部署的 Firebase 專案。  
+> 這份文件只列**需要人工在 GitHub／Firebase Console 完成**的步驟；repo 內已建立的檔案見文末。
+
+## 0. 本機需求
+
+- Node.js 20 LTS（`.nvmrc` 已設 20；Node 24 可開發，但 Functions runtime 用 20）
+- npm 10+
+- **Java 21**（Firestore emulator 需要；Windows 可用 `winget install Microsoft.OpenJDK.21`。JDK 17 已不夠，firebase-tools 15 會拒絕）
+- Firebase CLI（`npm i -g firebase-tools` 或直接用 repo 的 `npx firebase`）
+- Git
+
+---
+
+## 1. GitHub repo 與協作
+
+### 1.1 建立 repo
+
+```bash
+# 在專案根目錄（目前尚未 git init）
+git init
+git add .
+git commit -m "chore: scaffold React + Firebase WMS"
+```
+
+- 在 GitHub 建一個 **private** repo（例：`wms-phase1`）。
+- 加入 remote 並 push：
+
+```bash
+git remote add origin git@github.com:<ORG>/<REPO>.git
+git branch -M main
+git push -u origin main
+```
+
+- 把 E、F 加為 collaborator（Settings → Collaborators）。
+- 建議把 `CODEOWNERS` 的 `@your-github-handle` 換成真實帳號。
+
+### 1.2 保護 `main`
+
+Settings → Branches → Add branch protection rule：
+
+- [ ] Require a pull request before merging
+- [ ] Require approvals：1
+- [ ] Dismiss stale pull request approvals when new commits are pushed
+- [ ] Require status checks to pass：選 `ci / test`
+- [ ] Require branches to be up to date before merging
+- [ ] Do not allow bypassing the above settings
+- [ ] Allow squash merging only（Settings → General → Pull Requests）
+- [ ] Automatically delete head branches
+
+### 1.3 Labels／Milestones（建議）
+
+Labels：`feature`、`bug`、`docs`、`ci`、`firestore`、`functions`、`web`、`blocked`。  
+Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 派送`、`M5 交接`、`M6 追蹤`、`M7 整合`。
+
+### 1.4 Repo secrets
+
+- [ ] `FIREBASE_SERVICE_ACCOUNT`：service account JSON（見 §3.4）。
+- [ ] 若 deploy workflow 用 environment（dev／prod），在 GitHub Environments 各自設定同名 secret。
+
+---
+
+## 2. Firebase 專案
+
+### 2.1 建立專案
+
+- [ ] `wms-dev`（團隊開發／Demo）
+- [ ] `wms-prod`（最終提交；可選，但建議有）
+- [ ] 升級 **Blaze**（Cloud Functions／Storage 部署需要）
+- [ ] Billing → Budgets & alerts：設每月 US$10（或課程可接受金額）通知
+
+### 2.2 Firestore
+
+- [ ] Create database → **Native mode** → region `asia-east1`
+- [ ] 不要選 Datastore mode
+- [ ] 建好後先不要手動改資料；用 seed
+
+### 2.3 Authentication
+
+- [ ] Sign-in method → **Google** → Enable
+- [ ] 設 project support email
+- [ ] OAuth consent screen：External／Testing；加入四個測試 Google 帳號為 test users
+- [ ] Authorized domains：`localhost`、`wms-dev.web.app`、`wms-dev.firebaseapp.com`（prod 同理）
+- [ ] 記下四個測試帳號的 email；寫入 `allowedUsers`（seed 目前用 `@wms.local` 測試帳號；dev 請改成真實 Google email）
+
+> Emulator 對 Google popup 支援有限；本機用 `npm run seed` 建立的 `@wms.local` email/password 帳號。  
+> Dev／Prod 才用真正的 Google 登入。
+
+### 2.4 Storage
+
+- [ ] Create bucket（預設即可）
+- [ ] 確認 `storage.rules` 已部署（見 §3.3）
+- [ ] 標籤 PDF 路徑：`labels/{packageNo}.pdf`
+
+### 2.5 Cloud Functions
+
+- [ ] 確認 Blaze
+- [ ] Runtime：Node.js 20（`functions/package.json` 已設）
+- [ ] Region：`asia-east1`（functions 內已寫死；若要改，全體一起改）
+- [ ] 不要在 Console 手動改 function 設定；用 `firebase deploy`
+
+### 2.6 Hosting
+
+- [ ] 建立 Hosting site（預設 `wms-dev.web.app`）
+- [ ] `firebase.json` 的 `hosting.public` 是 `web/dist`
+- [ ] SPA rewrite 已設定
+
+### 2.7 Google Maps（P1）
+
+- [ ] 啟用 Maps JavaScript API
+- [ ] 建 API key，限制 HTTP referrer（localhost + Hosting domain）
+- [ ] 只放在前端 `VITE_GOOGLE_MAPS_API_KEY`；**不要**放 service account
+- [ ] 設 billing budget alert
+
+---
+
+## 3. 本機 CLI 與部署
+
+### 3.1 登入與專案 alias
+
+```bash
+npm i -g firebase-tools
+firebase login
+firebase use --add
+```
+
+- 將 `.firebaserc` 的 `wms-dev`／`wms-prod` 改成真實 project ID。
+- `default` 保持 `demo-wms`，供 emulator 使用。
+
+### 3.2 本機驗證
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+
+# 第一次：建立前端 env
+copy web\.env.example web\.env   # Windows
+# cp web/.env.example web/.env   # macOS/Linux
+
+npm run emulators
+# 另一個 terminal
+npm run seed
+```
+
+- `web/.env` 的 `VITE_FIREBASE_*` 填 dev project 的 Web app config；本機 emulator 可用 `demo-wms` 預設值。
+- 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web`（<http://localhost:5173>）。
+- 用 `packer@wms.local` / `Dev@12345` 登入；確認 `syncMyRole` 成功。
+- 執行 rules tests：
+
+```bash
+# 規則測試（只開 Firestore）
+npx firebase emulators:exec --project demo-wms --only firestore "npm run test:rules"
+
+# API-level smoke（開全部 emulator；先 seed）
+npx firebase emulators:exec --project demo-wms --only auth,firestore,functions,storage "npm run seed && npm run test:smoke"
+```
+
+### 3.3 部署 rules／indexes／storage（dev）
+
+```bash
+firebase deploy --project dev --only firestore:rules,firestore:indexes,storage
+```
+
+> 第一次部署前確認 `firestore.rules`／`firestore.indexes.json`／`storage.rules` 在 repo 根目錄。
+
+### 3.4 Service account（CI 用）
+
+1. Firebase Console → Project settings → Service accounts → Generate new private key。
+2. 把 JSON 內容貼到 GitHub repo secret `FIREBASE_SERVICE_ACCOUNT`。
+3. **不要**把 JSON commit 進 repo。
+4. 若要分 dev／prod，建立兩個 service account，放進 GitHub Environments。
+
+### 3.5 部署 Functions／Hosting
+
+```bash
+npm run build
+firebase deploy --project dev
+```
+
+或使用 GitHub Actions → `deploy` workflow → `workflow_dispatch` → 選 `dev`／`prod`。
+
+- Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
+- Functions 部署需要 Blaze；若失敗，先看 budget／quota／IAM。
+
+### 3.6 Firestore 備份（建議）
+
+- [ ] 建 Cloud Storage bucket 放 export
+- [ ] 用 Cloud Scheduler + `gcloud firestore export` 每日備份（dev 可每週）
+- [ ] 設定 retention（例如 7 天）
+
+---
+
+## 4. 部署後驗收
+
+- [ ] `firebase deploy --project dev` 成功
+- [ ] Hosting URL 可開
+- [ ] Google 登入成功（test user）
+- [ ] `allowedUsers` 有該 email，`syncMyRole` 回 role
+- [ ] Packer 看到自己的 pick list
+- [ ] Packer 看不到別人的 pick list（403）
+- [ ] Coordinator 看到 PACKED 訂單
+- [ ] `confirmHandover` 成功扣庫存（seed 的 DSP-20261030-0001）
+- [ ] Tracking 用 `TRK-0001` 查到 DSP-20261030-0001
+- [ ] `auditLogs` 有對應紀錄
+- [ ] 重新整理／重送請求不產生重複資料
+
+---
+
+## 5. Repo 內已準備好的 G 檔案
+
+| 檔案 | 用途 |
+| --- | --- |
+| `.github/workflows/ci.yml` | PR／main：typecheck、test、build、rules tests |
+| `.github/workflows/deploy.yml` | 手動 deploy dev／prod |
+| `.github/pull_request_template.md` | PR checklist |
+| `.github/ISSUE_TEMPLATE/feature.yml`、`bug.yml` | Issue 模板 |
+| `.github/CODEOWNERS` | 待換成真實帳號 |
+| `firebase.json` | Firestore／Storage／Functions／Hosting／emulators |
+| `.firebaserc` | `demo-wms`／`wms-dev`／`wms-prod` aliases |
+| `firestore.rules`、`firestore.indexes.json`、`storage.rules` | 安全規則與索引 |
+| `seed/seed.ts` | emulator 種子資料 |
+| `tests/rules/firestore.rules.test.ts` | rules 測試 |
+
+---
+
+## 6. 常見問題
+
+| 症狀 | 原因 | 解法 |
+| --- | --- | --- |
+| `firebase deploy` 說 Functions 需要 Blaze | 未升級方案 | 升級 Blaze，設 budget alert |
+| `npm run seed` 連不到 Firestore | emulator 未啟動 | 先 `npm run emulators` |
+| Google 登入 `auth/unauthorized-domain` | Hosting domain 未加入 authorized domains | Console → Auth → Settings → Authorized domains |
+| `syncMyRole` 回 `permission-denied` | `allowedUsers/{email}` 不存在或 inactive | 加 doc，email 用小寫 |
+| `permission-denied` 讀 pick list | 查詢沒有帶 `assigneeId == uid` | 前端 query 必須符合 rules |
+| Functions 部署失敗 `Cannot find module '@wms/shared'` | workspace 未 bundle | 確認 `functions` build 用 tsup bundle；不要讓 runtime 依賴 workspace symlink |
+| Rules test 失敗 `ECONNREFUSED 8080` | Firestore emulator 未啟動 | 用 `firebase emulators:exec` 包住測試 |
+| Functions emulator `socket hang up`／`JavaScript heap out of memory` | 上一次 smoke／emulator 的 Node 程序未退出，佔用記憶體 | 先殺掉殘留的 `smoke.ts` Node 程序，再重跑；正常結束應看到 `Script exited successfully` |
+| Maps 無地圖 | API key／billing／referrer | 檢查 Maps API、billing、key 限制 |

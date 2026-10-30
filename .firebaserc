@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "demo-wms",
+    "dev": "wms-dev",
+    "prod": "wms-prod"
+  }
+}

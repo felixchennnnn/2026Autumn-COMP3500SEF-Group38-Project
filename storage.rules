@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /labels/{fileName} {
+      allow read: if request.auth != null
+        && fileName.matches('.*[.]pdf')
+        && request.auth.token.role in [
+             'PACKER', 'LOGISTICS_COORDINATOR', 'WAREHOUSE_MANAGER'];
+      allow write: if false; // Cloud Functions Admin SDK only
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

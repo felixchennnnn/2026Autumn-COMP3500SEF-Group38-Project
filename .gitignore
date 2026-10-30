@@ -1,0 +1,99 @@
+# =========================================================
+# WMS monorepo .gitignore
+# 原則：只忽略「可重建的產物、本機設定、秘密」；migration 與 lockfile 必須提交
+# =========================================================
+
+# ---------- Dependencies ----------
+node_modules/
+.pnpm-store/
+
+# 本專案使用 npm workspaces；package-lock.json 必須提交
+yarn.lock
+pnpm-lock.yaml
+
+# ---------- Build output ----------
+dist/
+build/
+out/
+.vite/
+.turbo/
+.cache/
+*.tsbuildinfo
+functions/lib/
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+ui-debug.log
+
+# ---------- Test / coverage ----------
+coverage/
+.nyc_output/
+.vitest/
+playwright-report/
+test-results/
+blob-report/
+
+# ---------- Logs ----------
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------- Environment / secrets ----------
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# ---------- IDE / editor ----------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*~
+.claude/settings.local.json
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ---------- Prisma / database ----------
+# migrations 必須提交，不可忽略
+*.db
+*.db-journal
+apps/api/prisma/dev.db
+apps/api/prisma/dev.db-journal
+apps/api/prisma/test.db
+apps/api/prisma/test.db-journal
+
+# ---------- Runtime artifacts ----------
+uploads/
+storage/
+tmp/
+temp/
+*.tmp
+*.pid
+
+# ---------- Generated labels / exports ----------
+# 標籤 PDF、匯出檔屬執行期產物；請勿提交
+generated/
+exports/
+
+# ---------- Docker local overrides ----------
+infra/compose/docker-compose.override.yml
+
+# ---------- Package artifacts ----------
+*.tgz

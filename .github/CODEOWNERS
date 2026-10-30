@@ -1,0 +1,14 @@
+# 預設由 G 審核所有變更；F/E 的模組再細分。
+* @chenheungkuen-beep
+
+/docs/ @chenheungkuen-beep
+/firestore.rules @chenheungkuen-beep
+/firestore.indexes.json @chenheungkuen-beep
+/.github/ @chenheungkuen-beep
+
+/functions/src/modules/fulfillment/ @chenheungkuen-beep
+/functions/src/modules/dispatch/ @chenheungkuen-beep
+/functions/src/modules/tracking/ @chenheungkuen-beep
+/web/src/features/fulfillment/ @chenheungkuen-beep
+/web/src/features/dispatch/ @chenheungkuen-beep
+/web/src/features/tracking/ @chenheungkuen-beep

@@ -1,0 +1,38 @@
+{
+  "name": "wms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WMS Phase 1 — React + Firebase (Auth / Firestore / Cloud Functions)",
+  "workspaces": [
+    "packages/shared",
+    "functions",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @wms/functions && npm run build -w @wms/web",
+    "typecheck": "npm run typecheck -w @wms/shared && npm run typecheck -w @wms/functions && npm run typecheck -w @wms/web",
+    "test": "npm run test -w @wms/functions",
+    "test:shared": "npm run test -w @wms/shared",
+    "test:rules": "vitest run --config tests/rules/vitest.config.ts",
+    "test:smoke": "tsx tests/integration/smoke.ts",
+    "emulators": "firebase emulators:start --project demo-wms --only auth,firestore,functions,storage",
+    "seed": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx seed/seed.ts",
+    "dev:web": "npm run dev -w @wms/web",
+    "deploy:dev": "firebase deploy --project wms-dev",
+    "deploy:prod": "firebase deploy --project wms-prod"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^22.10.0",
+    "cross-env": "^7.0.3",
+    "firebase": "^13.0.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-tools": "^15.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

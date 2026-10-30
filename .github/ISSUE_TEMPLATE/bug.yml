@@ -1,0 +1,32 @@
+name: Bug
+description: 回報錯誤
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期結果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 實際結果
+    validations:
+      required: true
+  - type: input
+    id: request-id
+    attributes:
+      label: Request ID / 錯誤碼
+      description: 若有 `requestId` 或 `details.code`，請貼上

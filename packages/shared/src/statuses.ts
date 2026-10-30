@@ -1,0 +1,127 @@
+export const ORDER_STATUSES = [
+  'CREATED',
+  'ALLOCATED',
+  'PICKING',
+  'PICKED',
+  'PACKED',
+  'READY_TO_DISPATCH',
+  'DISPATCHED',
+  'DELIVERED',
+  'CANCELLED',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const PICK_LIST_STATUSES = [
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+] as const;
+export type PickListStatus = (typeof PICK_LIST_STATUSES)[number];
+
+export const PACKAGE_STATUSES = ['OPEN', 'PACKED', 'LABELED', 'VOID'] as const;
+export type PackageStatus = (typeof PACKAGE_STATUSES)[number];
+
+export const DISPATCH_STATUSES = [
+  'CREATED',
+  'ASSIGNED',
+  'HANDED_OVER',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'EXCEPTION',
+  'CANCELLED',
+  'RETURNED',
+] as const;
+export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
+
+export const TRACKING_EVENT_STATUSES = [
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'EXCEPTION',
+  'RETURNED',
+] as const;
+export type TrackingEventStatus = (typeof TRACKING_EVENT_STATUSES)[number];
+
+export const SHORTAGE_REASONS = [
+  'OUT_OF_STOCK',
+  'DAMAGED',
+  'MISSING',
+  'LOCATION_EMPTY',
+  'OTHER',
+] as const;
+export type ShortageReason = (typeof SHORTAGE_REASONS)[number];
+
+export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  CREATED: ['ALLOCATED', 'CANCELLED'],
+  ALLOCATED: ['PICKING', 'CANCELLED'],
+  PICKING: ['PICKED'],
+  PICKED: ['PACKED'],
+  PACKED: ['READY_TO_DISPATCH'],
+  READY_TO_DISPATCH: ['DISPATCHED'],
+  DISPATCHED: ['DELIVERED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
+export const PICK_LIST_TRANSITIONS: Readonly<
+  Record<PickListStatus, readonly PickListStatus[]>
+> = {
+  ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
+  IN_PROGRESS: ['COMPLETED', 'CANCELLED'],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export const PACKAGE_TRANSITIONS: Readonly<
+  Record<PackageStatus, readonly PackageStatus[]>
+> = {
+  OPEN: ['PACKED', 'VOID'],
+  PACKED: ['LABELED', 'VOID'],
+  LABELED: [],
+  VOID: [],
+};
+
+export const DISPATCH_TRANSITIONS: Readonly<
+  Record<DispatchStatus, readonly DispatchStatus[]>
+> = {
+  CREATED: ['ASSIGNED', 'CANCELLED'],
+  ASSIGNED: ['ASSIGNED', 'HANDED_OVER', 'CANCELLED'],
+  HANDED_OVER: ['IN_TRANSIT'],
+  IN_TRANSIT: ['DELIVERED', 'EXCEPTION'],
+  EXCEPTION: ['IN_TRANSIT', 'DELIVERED', 'RETURNED'],
+  DELIVERED: [],
+  CANCELLED: [],
+  RETURNED: [],
+};
+
+export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
+  return ORDER_TRANSITIONS[from].includes(to);
+}
+
+export function canTransitionPickList(from: PickListStatus, to: PickListStatus): boolean {
+  return PICK_LIST_TRANSITIONS[from].includes(to);
+}
+
+export function canTransitionPackage(from: PackageStatus, to: PackageStatus): boolean {
+  return PACKAGE_TRANSITIONS[from].includes(to);
+}
+
+export function canTransitionDispatch(from: DispatchStatus, to: DispatchStatus): boolean {
+  return DISPATCH_TRANSITIONS[from].includes(to);
+}
+
+/** Tracking event → dispatch status effect (docs/04 §5.5). */
+export function dispatchStatusForTrackingEvent(
+  current: DispatchStatus,
+  event: TrackingEventStatus,
+): DispatchStatus {
+  if (event === 'PICKED_UP') return 'IN_TRANSIT';
+  if (event === 'OUT_FOR_DELIVERY') return 'IN_TRANSIT';
+  if (event === 'IN_TRANSIT') return 'IN_TRANSIT';
+  if (event === 'DELIVERED') return 'DELIVERED';
+  if (event === 'EXCEPTION') return 'EXCEPTION';
+  if (event === 'RETURNED') return current === 'EXCEPTION' ? 'RETURNED' : current;
+  return current;
+}
