@@ -23,6 +23,7 @@ import type {
 } from '@wms/shared';
 import { db } from '../../lib/firebase';
 import { callFunction } from '../../lib/functions';
+import { TrackingMap } from '../../components/TrackingMap';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { statusLabel } from '../../i18n/statusLabels';
 import { formatDateTime, toDate } from '../../lib/format';
@@ -31,6 +32,14 @@ interface SearchValues {
   dispatchNo?: string;
   orderNo?: string;
   trackingNo?: string;
+}
+
+/** AntD submits untouched fields as undefined/''; send only the filled ones. */
+function cleanSearchValues(values: SearchValues): SearchValues {
+  const entries = Object.entries(values).filter(
+    ([, value]) => typeof value === 'string' && value.trim() !== '',
+  );
+  return Object.fromEntries(entries) as SearchValues;
 }
 
 interface TrackingDetail {
@@ -52,6 +61,8 @@ interface TrackingEventRow {
   id: string;
   status: TrackingEventStatus;
   location?: string;
+  lat?: number;
+  lng?: number;
   description?: string;
   occurredAt: unknown;
   source: string;
@@ -91,6 +102,8 @@ async function fetchEvents(dispatchNo: string): Promise<TrackingEventRow[]> {
       id: event.id,
       status: event.get('status') as TrackingEventStatus,
       location: (event.get('location') as string | null) ?? undefined,
+      lat: typeof event.get('lat') === 'number' ? (event.get('lat') as number) : undefined,
+      lng: typeof event.get('lng') === 'number' ? (event.get('lng') as number) : undefined,
       description: (event.get('description') as string | null) ?? undefined,
       occurredAt: event.get('occurredAt'),
       source: String(event.get('source') ?? ''),
@@ -167,6 +180,17 @@ export function TrackingPage() {
     },
   ];
 
+  const mapPoints = (events.data ?? [])
+    .filter(
+      (event): event is TrackingEventRow & { lat: number; lng: number } =>
+        typeof event.lat === 'number' && typeof event.lng === 'number',
+    )
+    .map((event) => ({
+      lat: event.lat,
+      lng: event.lng,
+      title: `${statusLabel(language, event.status)}${event.location ? ` · ${event.location}` : ''}`,
+    }));
+
   const timelineItems = (events.data ?? []).map((event) => ({
     color: event.status === 'DELIVERED' ? 'green' : event.status === 'EXCEPTION' ? 'red' : 'blue',
     children: (
@@ -194,7 +218,7 @@ export function TrackingPage() {
         <Form
           form={form}
           layout="inline"
-          onFinish={(values) => search.mutate(values)}
+          onFinish={(values) => search.mutate(cleanSearchValues(values))}
           style={{ gap: 12, flexWrap: 'wrap' }}
         >
           <Form.Item name="dispatchNo">
@@ -290,6 +314,11 @@ export function TrackingPage() {
                 {t('tracking.detail.timelineEmpty')}
               </Typography.Text>
             )}
+          </div>
+
+          <div>
+            <Typography.Title level={5}>{t('tracking.map.title')}</Typography.Title>
+            <TrackingMap points={mapPoints} />
           </div>
         </Space>
       </Drawer>

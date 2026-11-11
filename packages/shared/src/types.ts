@@ -1,8 +1,11 @@
 import type {
+  CycleCountStatus,
   DispatchStatus,
+  InventoryMovementType,
   OrderStatus,
   PackageStatus,
   PickListStatus,
+  StockAdjustmentReason,
   TrackingEventStatus,
 } from './statuses';
 import type { Role } from './roles';
@@ -90,6 +93,8 @@ export interface DispatchDoc {
 export interface TrackingEventDoc {
   status: TrackingEventStatus;
   location?: string;
+  lat?: number;
+  lng?: number;
   description?: string;
   occurredAt: unknown;
   source: 'MANUAL' | 'SEED' | 'CARRIER';
@@ -106,6 +111,74 @@ export interface CargoHandoverDoc {
   hasDiscrepancy: boolean;
   discrepancyNote?: string;
   signaturePath?: string;
+}
+
+export interface InventoryDoc {
+  skuId: string;
+  onHand: number;
+  reserved: number;
+  available: number;
+  updatedAt?: unknown;
+}
+
+export interface InventoryLocationDoc {
+  skuId: string;
+  locationCode: string;
+  qty: number;
+  updatedAt?: unknown;
+}
+
+export interface ReservationItem {
+  skuId: string;
+  qty: number;
+}
+
+export interface ReservationDoc {
+  orderNo: string;
+  status: 'ACTIVE' | 'CONSUMED' | 'RELEASED';
+  items: ReservationItem[];
+  updatedAt?: unknown;
+}
+
+export interface InboundReceiptDoc {
+  receiptNo: string;
+  skuId: string;
+  qty: number;
+  putAwayQty: number;
+  supplierName?: string;
+  locationCode: string;
+  status: 'RECEIVED' | 'PUT_AWAY';
+  receivedBy: string;
+  receivedAt?: unknown;
+}
+
+export interface CycleCountDoc {
+  countId: string;
+  skuId: string;
+  locationCode?: string;
+  systemQty: number;
+  countedQty: number;
+  difference: number;
+  status: CycleCountStatus;
+  version: number;
+  countedBy: string;
+  countedAt?: unknown;
+  approvedBy?: string;
+  approvedAt?: unknown;
+  note?: string;
+}
+
+export interface StockMovementDoc {
+  skuId: string;
+  type: InventoryMovementType;
+  qty: number;
+  reason?: StockAdjustmentReason;
+  refType: string;
+  refId: string;
+  orderNo?: string;
+  before?: { onHand?: number; reserved?: number; locationQty?: number };
+  after?: { onHand?: number; reserved?: number; locationQty?: number };
+  createdAt?: unknown;
 }
 
 export interface DispatchSummary {

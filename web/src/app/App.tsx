@@ -13,6 +13,7 @@ import { DispatchListPage } from '../features/dispatch/DispatchListPage';
 import { DispatchCreatePage } from '../features/dispatch/DispatchCreatePage';
 import { DispatchDetailPage } from '../features/dispatch/DispatchDetailPage';
 import { TrackingPage } from '../features/tracking/TrackingPage';
+import { InventoryPage } from '../features/inventory/InventoryPage';
 import { DataInspectorPage } from '../features/admin/DataInspectorPage';
 import { roleHome } from '../lib/roles';
 
@@ -102,6 +103,14 @@ export function App() {
               ]}
             >
               <TrackingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/inventory"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_STAFF', 'WAREHOUSE_MANAGER']}>
+              <InventoryPage />
             </ProtectedRoute>
           }
         />

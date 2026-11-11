@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { SHORTAGE_REASONS, TRACKING_EVENT_STATUSES } from './statuses';
+import {
+  SHORTAGE_REASONS,
+  STOCK_ADJUSTMENT_REASONS,
+  TRACKING_EVENT_STATUSES,
+} from './statuses';
 
 const nonEmpty = z.string().min(1).max(200);
 const idempotencyKey = z.string().min(8).max(128);
@@ -105,11 +109,16 @@ export const confirmHandoverInput = z
   );
 export type ConfirmHandoverInput = z.infer<typeof confirmHandoverInput>;
 
+const optionalSearchText = z.preprocess(
+  (value) => (value === '' || value === null ? undefined : value),
+  nonEmpty.optional(),
+);
+
 export const searchDispatchesInput = z
   .object({
-    dispatchNo: nonEmpty.optional(),
-    orderNo: nonEmpty.optional(),
-    trackingNo: nonEmpty.optional(),
+    dispatchNo: optionalSearchText,
+    orderNo: optionalSearchText,
+    trackingNo: optionalSearchText,
     limit: z.number().int().min(1).max(50).optional(),
   })
   .refine(
@@ -118,12 +127,81 @@ export const searchDispatchesInput = z
   );
 export type SearchDispatchesInput = z.infer<typeof searchDispatchesInput>;
 
-export const addTrackingEventInput = z.object({
-  dispatchNo: nonEmpty,
-  status: z.enum(TRACKING_EVENT_STATUSES),
-  location: z.string().max(200).optional(),
-  description: z.string().max(500).optional(),
-  occurredAt: z.string().datetime({ offset: true }),
-  externalEventId: nonEmpty.optional(),
-});
+export const addTrackingEventInput = z
+  .object({
+    dispatchNo: nonEmpty,
+    status: z.enum(TRACKING_EVENT_STATUSES),
+    location: z.string().max(200).optional(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    description: z.string().max(500).optional(),
+    occurredAt: z.string().datetime({ offset: true }),
+    externalEventId: nonEmpty.optional(),
+  })
+  .refine((value) => (value.lat == null) === (value.lng == null), {
+    message: 'lat 與 lng 必須同時提供或同時省略',
+    path: ['lng'],
+  });
 export type AddTrackingEventInput = z.infer<typeof addTrackingEventInput>;
+
+// ---------------------------------------------------------------------------
+// E — inventory operations (receiving, put-away, cycle count, adjustment)
+// ---------------------------------------------------------------------------
+
+const locationCode = z.string().min(1).max(64);
+const quantity = z.number().int().positive();
+
+export const receiveInboundInput = z.object({
+  receiptNo: nonEmpty,
+  skuId: nonEmpty,
+  qty: quantity,
+  supplierName: z.string().max(200).optional(),
+  /** Where the goods land on receipt; defaults to RECEIVING. */
+  locationCode: locationCode.optional(),
+  note: z.string().max(500).optional(),
+});
+export type ReceiveInboundInput = z.infer<typeof receiveInboundInput>;
+
+export const putAwayInput = z.object({
+  receiptNo: nonEmpty,
+  skuId: nonEmpty,
+  qty: quantity,
+  toLocationCode: locationCode,
+});
+export type PutAwayInput = z.infer<typeof putAwayInput>;
+
+export const submitCycleCountInput = z.object({
+  countId: nonEmpty,
+  skuId: nonEmpty,
+  locationCode: locationCode.optional(),
+  countedQty: z.number().int().nonnegative(),
+  note: z.string().max(500).optional(),
+});
+export type SubmitCycleCountInput = z.infer<typeof submitCycleCountInput>;
+
+export const approveCycleCountInput = z
+  .object({
+    countId: nonEmpty,
+    version: z.number().int().positive(),
+    approve: z.boolean(),
+    note: z.string().max(500).optional(),
+  })
+  .refine((value) => value.approve || Boolean(value.note?.trim()), {
+    message: '駁回盤點時必須填寫原因',
+    path: ['note'],
+  });
+export type ApproveCycleCountInput = z.infer<typeof approveCycleCountInput>;
+
+export const adjustStockInput = z.object({
+  adjustmentId: nonEmpty,
+  skuId: nonEmpty,
+  qtyDelta: z
+    .number()
+    .int()
+    .refine((value) => value !== 0, { message: 'qtyDelta 不可為 0' }),
+  reason: z.enum(STOCK_ADJUSTMENT_REASONS),
+  /** Optional bin to keep location balances consistent with onHand. */
+  locationCode: locationCode.optional(),
+  note: z.string().max(500).optional(),
+});
+export type AdjustStockInput = z.infer<typeof adjustStockInput>;

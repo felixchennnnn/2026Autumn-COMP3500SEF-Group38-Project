@@ -33,6 +33,12 @@ import {
   getFunctions,
   httpsCallable,
 } from 'firebase/functions';
+import {
+  connectStorageEmulator,
+  getDownloadURL,
+  getStorage,
+  ref,
+} from 'firebase/storage';
 
 const app = initializeApp({
   apiKey: 'demo-api-key',
@@ -46,9 +52,11 @@ const app = initializeApp({
 const auth = getAuth(app);
 const db = getFirestore(app);
 const functions = getFunctions(app, 'asia-east1');
+const storage = getStorage(app);
 connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 connectFirestoreEmulator(db, '127.0.0.1', 8080);
 connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+connectStorageEmulator(storage, '127.0.0.1', 9199);
 
 async function call<T>(name: string, input: unknown): Promise<T> {
   const fn = httpsCallable<unknown, { data?: T } & T>(functions, name);
@@ -97,10 +105,26 @@ async function main() {
   });
 
   await call('sealPackage', { packageNo: created.packageNo, version: 2 });
-  const label = await call<{ barcode: string; reprintCount: number }>('generateLabel', {
+  const label = await call<{
+    barcode: string;
+    reprintCount: number;
+    pdfPath: string;
+    pdfPending: boolean;
+    pdfSize: number;
+  }>('generateLabel', {
     packageNo: created.packageNo,
   });
   assert.equal(label.barcode, created.packageNo);
+  assert.equal(label.pdfPending, false);
+  assert.ok(label.pdfPath.startsWith('labels/'));
+  assert.ok(label.pdfSize > 3_000);
+
+  // The PDF must actually be downloadable from Storage and be a real PDF.
+  const pdfUrl = await getDownloadURL(ref(storage, label.pdfPath));
+  const pdfResponse = await fetch(pdfUrl);
+  assert.equal(pdfResponse.ok, true);
+  const pdfBytes = Buffer.from(await pdfResponse.arrayBuffer());
+  assert.equal(pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-');
 
   await signOut(auth);
   await login('coordinator@wms.local');
@@ -159,10 +183,78 @@ async function main() {
   }
   assert.equal(duplicateHandoverCode, 'HANDOVER_ALREADY_COMPLETED');
 
+  // ---- E: inventory operations ----
+  await signOut(auth);
+  await login('staff@wms.local');
+
+  const receiptNo = `INB-SMOKE-${Date.now()}`;
+  const inbound = await call<{ receiptNo: string; onHand: number; idempotent: boolean }>(
+    'receiveInbound',
+    {
+      receiptNo,
+      skuId: 'SKU-003',
+      qty: 4,
+      supplierName: 'Smoke Supplier',
+      locationCode: 'RECEIVING',
+    },
+  );
+  assert.equal(inbound.onHand, 34);
+  assert.equal(inbound.idempotent, false);
+
+  const duplicateInbound = await call<{ idempotent: boolean }>('receiveInbound', {
+    receiptNo,
+    skuId: 'SKU-003',
+    qty: 4,
+    supplierName: 'Smoke Supplier',
+    locationCode: 'RECEIVING',
+  });
+  assert.equal(duplicateInbound.idempotent, true);
+
+  await call('putAway', {
+    receiptNo,
+    skuId: 'SKU-003',
+    qty: 4,
+    toLocationCode: 'LOC-C1',
+  });
+
+  const countId = `CC-SMOKE-${Date.now()}`;
+  await call('submitCycleCount', {
+    countId,
+    skuId: 'SKU-003',
+    locationCode: 'LOC-C1',
+    countedQty: 33,
+  });
+
+  await signOut(auth);
+  await login('manager@wms.local');
+
+  const approved = await call<{ status: string; onHand: number }>('approveCycleCount', {
+    countId,
+    version: 1,
+    approve: true,
+  });
+  assert.equal(approved.status, 'APPROVED');
+  assert.equal(approved.onHand, 33);
+
+  const adjusted = await call<{ onHand: number }>('adjustStock', {
+    adjustmentId: `ADJ-SMOKE-${Date.now()}`,
+    skuId: 'SKU-003',
+    qtyDelta: 2,
+    reason: 'FOUND',
+    locationCode: 'LOC-C1',
+  });
+  assert.equal(adjusted.onHand, 35);
+
+  const inventoryAfter = await getDoc(doc(db, 'inventory/SKU-003'));
+  assert.equal(inventoryAfter.get('onHand'), 35);
+  assert.equal(inventoryAfter.get('available'), 35);
+
   console.log('Smoke test passed:', {
     orderNo,
     packageNo: created.packageNo,
     dispatchNo: dispatch.dispatchNo,
+    receiptNo,
+    countId,
   });
 }
 

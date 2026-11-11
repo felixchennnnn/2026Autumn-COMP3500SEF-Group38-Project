@@ -19,3 +19,11 @@ export {
   searchDispatches,
   addTrackingEvent,
 } from './modules/dispatch/dispatch.functions';
+
+export {
+  receiveInbound,
+  putAway,
+  submitCycleCount,
+  approveCycleCount,
+  adjustStock,
+} from './modules/inventory/inventory.functions';

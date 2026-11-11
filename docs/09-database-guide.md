@@ -1,7 +1,7 @@
 # 09 — Database 使用指南（Cloud Firestore）
 
 > 對象：F／E／G、接手開發者。  
-> 版本：2026-10-31  
+> 版本：2026-11-11  
 > 本專案已從 PostgreSQL 改為 **Cloud Firestore（NoSQL）**；舊的 `infra/compose` PostgreSQL 不再使用。
 
 ---
@@ -97,8 +97,13 @@ uniqueKeys/{key}
 counters/{name}
 auditLogs/{autoId}
 
-inventory/{skuId}          # E
-stockMovements/{autoId}    # E
+inventory/{skuId}                     # E：onHand / reserved / available
+inventoryLocations/{skuId}__{loc}     # E：實體庫位數量
+reservations/{orderNo}                # E：ACTIVE → CONSUMED
+inboundReceipts/{receiptNo}           # E：收貨單
+cycleCounts/{countId}                 # E：盤點單
+stockAdjustments/{adjustmentId}       # E：庫存調整（冪等）
+stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / DISPATCH / ADJUSTMENT
 ```
 
 ### 3.2 常用欄位
@@ -110,11 +115,17 @@ stockMovements/{autoId}    # E
 | `pickLists` | `orderNo`、`assigneeId`、`status`、`version` |
 | `pickLists/items` | `orderItemId`、`locationCode`、`requiredQty`、`pickedQty`、`shortQty`、`shortageReason` |
 | `packages` | `orderNo`、`status`、`note`、`version`、`sealedAt` |
-| `labels` | `barcode`（= packageNo）、`format`、`pdfPath`、`reprintCount` |
+| `labels` | `barcode`（= packageNo）、`format`、`pdfPath`、`pdfSize`、`pdfPending`、`reprintCount` |
 | `dispatchOrders` | `orderNo`、`status`、`carrierId`、`fleetId`、`pickupAt`、`trackingNo`、`version` |
 | `cargoHandovers` | `receiverName`、`handoverAt`、`hasDiscrepancy`、`discrepancyNote` |
-| `trackingEvents` | `status`、`location`、`occurredAt`、`source`、`externalEventId` |
+| `trackingEvents` | `status`、`location`、`lat`、`lng`、`occurredAt`、`source`、`externalEventId` |
 | `inventory` | `onHand`、`reserved`、`available` |
+| `inventoryLocations` | `skuId`、`locationCode`、`qty` |
+| `reservations` | `orderNo`、`status`（ACTIVE／CONSUMED／RELEASED）、`items[{ skuId, qty }]` |
+| `inboundReceipts` | `receiptNo`、`skuId`、`qty`、`putAwayQty`、`locationCode`、`status`、`receivedBy` |
+| `cycleCounts` | `countId`、`skuId`、`locationCode`、`systemQty`、`countedQty`、`difference`、`status`、`version` |
+| `stockAdjustments` | `adjustmentId`、`skuId`、`qtyDelta`、`reason`、`locationCode`、`beforeOnHand`、`afterOnHand` |
+| `stockMovements` | `skuId`、`type`、`qty`、`reason`、`refType`、`refId`、`before`、`after` |
 | `auditLogs` | `action`、`entityType`、`entityId`、`actorRole`、`createdAt` |
 
 > 完整 schema 與交易設計見 `docs/05-f-firebase-blueprint.md` §3–§5。
@@ -194,12 +205,17 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 | `createPackage` | 建立包裝 |
 | `addPackageItems` | 加入品項 |
 | `sealPackage` | 封箱 |
-| `generateLabel` | 產生標籤 metadata |
+| `generateLabel` | 產生 A6 PDF（Code128＋QR）並上傳 Storage |
 | `createDispatch` | 建立派送單（Idempotency-Key） |
 | `assignCarrierFleet` | 分配承運商／車隊 |
-| `confirmHandover` | 確認交接（扣庫存） |
+| `confirmHandover` | 確認交接（reservation 驗證＋扣庫存） |
 | `searchDispatches` | 精確搜尋派送單 |
-| `addTrackingEvent` | 手動新增追蹤事件（P1） |
+| `addTrackingEvent` | 手動新增追蹤事件（時間／狀態／座標驗證） |
+| `receiveInbound` | 收貨（receiptNo 冪等） |
+| `putAway` | 上架到庫位 |
+| `submitCycleCount` | 送出盤點（PENDING） |
+| `approveCycleCount` | Manager 核准／駁回盤點 |
+| `adjustStock` | Manager 正負庫存調整（adjustmentId 冪等） |
 
 ### 5.3 為什麼不能直接寫
 
@@ -227,7 +243,8 @@ npm run seed
 - 4 個測試帳號（Packer／Coordinator／Manager／Staff）
 - 5 張訂單（ALLOCATED／PICKED／PACKED／READY_TO_DISPATCH／DISPATCHED）
 - 5 個 package、2 張派送單
-- carriers／fleets／inventory／tracking events
+- carriers／fleets／inventory（含庫位）／reservations／tracking events（含座標）
+- 示範收貨單 `INB-20261030-0001`、待審批盤點 `CC-20261030-0001`
 - counters（packageNo／dispatchNo）
 
 Seed 會先清空 F 的 collections，再重建；可重複執行。
@@ -333,9 +350,12 @@ firebase deploy --project dev --only firestore:indexes
 | 樂觀鎖 | `version` 欄位 + transaction |
 | 冪等 | `idempotencyKeys/{key}` 存 requestHash + response |
 | 單號 | `counters/{name}` transaction increment |
-| 庫存扣減 | E 的 `planConsume`／`applyConsume` 使用同一個 transaction |
+| 庫存扣減 | E 的 `assertReservation`／`planConsume`／`applyConsume` 使用同一個 transaction |
+| 庫位一致性 | 收貨／上架／盤點審批／調整同步更新 `inventoryLocations` |
+| 標籤 PDF | 先在 transaction 外產生並上傳 Storage，再進 transaction 更新 `labels`（外部 I/O 不可放 transaction） |
 
-> Firestore transaction 要求**所有 read 在 write 之前**；不要在 transaction 內呼叫外部 HTTP。
+> Firestore transaction 要求**所有 read 在 write 之前**；不要在 transaction 內呼叫外部 HTTP。  
+> `generateLabel` 的 PDF 產生／上傳刻意在 transaction 之前完成，transaction 內只重新驗證狀態並寫 metadata。
 
 ---
 
@@ -348,7 +368,9 @@ firebase deploy --project dev --only firestore:indexes
 | `failed-precondition` | 狀態不允許 | 重新讀取目前狀態；用正確流程 |
 | `aborted` / `VERSION_CONFLICT` | 資料被別人更新 | 重新 fetch，再帶新 version |
 | `already-exists` | 重複交接／重複 package lock | 不要重試；顯示已完成 |
-| `INSUFFICIENT_AVAILABLE_STOCK` | 庫存不足 | 檢查 `inventory/{skuId}` 的 onHand／reserved |
+| `INSUFFICIENT_AVAILABLE_STOCK` | 庫存不足／庫位量不足 | 檢查 `inventory/{skuId}` 與 `inventoryLocations` |
+| `找不到訂單的庫存保留紀錄` | `reservations/{orderNo}` 不存在 | 補 reservation 或重跑 seed |
+| `標籤 PDF 上傳失敗` | Storage emulator 未啟動／bucket 權限 | 確認 `--only ...,storage` 與 `STORAGE_EMULATOR_HOST` |
 | 查詢需要 index | 複合查詢缺少索引 | 部署 `firestore.indexes.json` 或看 console 的 index link |
 | 資料不見 | emulator 重啟 | `npm run seed` |
 | 手改後流程壞掉 | 直接改 status／version／counter | `npm run seed` 重置 |
@@ -387,4 +409,7 @@ npm run test:rules
 
 # 完整 API 流程（會改資料，跑完可再 seed）
 npm run test:smoke
+
+# 瀏覽器 E2E（自動 seed）
+npm run test:e2e
 ```

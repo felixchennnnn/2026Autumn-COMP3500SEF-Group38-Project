@@ -25,6 +25,9 @@ export function AppLayout() {
         { key: '/coordinator/dispatch-orders', label: t('nav.dispatches') },
       );
     }
+    if (role === 'WAREHOUSE_STAFF' || role === 'WAREHOUSE_MANAGER') {
+      base.push({ key: '/inventory', label: t('nav.inventory') });
+    }
     base.push({ key: '/tracking', label: t('nav.tracking') });
     if (role === 'WAREHOUSE_MANAGER') {
       base.push(

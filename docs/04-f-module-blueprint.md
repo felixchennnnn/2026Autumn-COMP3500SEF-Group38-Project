@@ -1,5 +1,7 @@
 # 04 — F 模組藍圖：訂單、揀貨、打包、派送、配送查詢
 
+> ⚠️ **歷史文件（2026-10-24）**：本文件的 REST 端點與 URL 已被 2026-10-30 的 Firebase Callable 方案取代。領域模型、狀態機、角色權限與交易規則仍具參考價值；現行實作見 [`05-f-firebase-blueprint.md`](./05-f-firebase-blueprint.md) 與 [`07-f-implementation-status.md`](./07-f-implementation-status.md)。
+
 | 項目 | 內容 |
 | --- | --- |
 | 階段 | Phase 1 — 需求奠基（實作基線） |

@@ -8,7 +8,14 @@
 
 /functions/src/modules/fulfillment/ @chenheungkuen-beep
 /functions/src/modules/dispatch/ @chenheungkuen-beep
-/functions/src/modules/tracking/ @chenheungkuen-beep
+/functions/src/core/tracking-state.ts @chenheungkuen-beep
 /web/src/features/fulfillment/ @chenheungkuen-beep
 /web/src/features/dispatch/ @chenheungkuen-beep
 /web/src/features/tracking/ @chenheungkuen-beep
+/web/src/components/TrackingMap.tsx @chenheungkuen-beep
+
+# E 模組（提交前請把 @chenheungkuen-beep 換成 E 的 GitHub 帳號）
+/functions/src/inventory/ @chenheungkuen-beep
+/functions/src/modules/auth/ @chenheungkuen-beep
+/functions/src/modules/inventory/ @chenheungkuen-beep
+/web/src/features/inventory/ @chenheungkuen-beep

@@ -1,179 +1,171 @@
-# 07 — F 模組實作狀態（2026-10-30）
+# 07 — 實作狀態（E／F／G，2026-11-11）
 
-> 這份文件說明 repo 內已有哪些程式、哪些還是 scaffold、下一個 milestone 要做什麼。  
+> 本文件說明 repo 內已完成哪些程式、驗證結果，以及仍屬外部設定的項目。  
 > 實作依據：[`05-f-firebase-blueprint.md`](./05-f-firebase-blueprint.md)。  
-> 文件狀態：M0 骨架完成；M1–M7 功能待接。
+> 狀態：**M0–M7 程式與本機驗證完成**；真實 Firebase／GitHub 部署設定仍待 G 以實際帳號完成（見 §3）。
 
 ---
 
-## 1. 已完成的 M0
+## 1. 已完成功能
+
+### 1.1 共用與後端
 
 | 區域 | 檔案 | 狀態 |
 | --- | --- | --- |
 | Shared enums／status／error codes | `packages/shared/src/` | ✅ |
-| zod request schemas | `packages/shared/src/schemas.ts` | ✅ |
-| 狀態機（order／pick list／package／dispatch） | `functions/src/core/*-state.ts` | ✅ |
-| 數量／車隊／discrepancy validators | `functions/src/core/validators.ts` | ✅ |
-| 單元測試 | `functions/src/core/*.spec.ts` | ✅（23 tests） |
-| InventoryPort 契約 | `functions/src/inventory/inventory.port.ts` | ✅ |
-| Firestore inventory 參考實作 | `functions/src/inventory/firestore-inventory.ts` | ✅（E 可替換） |
-| Firestore rules | `firestore.rules` | ✅ |
-| Firestore indexes | `firestore.indexes.json` | ✅ |
-| Storage rules | `storage.rules` | ✅ |
-| Callable 骨架 | `functions/src/modules/**` | ✅ 大部分 |
+| zod request schemas（含 E 庫存、地圖座標） | `packages/shared/src/schemas.ts` | ✅ |
+| 狀態機（order／pick list／package／dispatch／tracking） | `functions/src/core/*-state.ts` | ✅ |
+| 數量／車隊／discrepancy／盤點驗證 | `functions/src/core/validators.ts`、`inventory-schemas.spec.ts` | ✅ |
+| 單元測試 | `functions/src/**/*.spec.ts` | ✅ 39 tests |
+| InventoryPort 契約＋正式 Firestore 實作 | `functions/src/inventory/` | ✅ onHand／reserved／available、reservations、bin balances、movements |
+| Firestore rules／indexes／Storage rules | 根目錄 | ✅ rules 10 tests |
 | React shell／登入／role routing | `web/src/` | ✅ |
-| Packer pick list 列表＋開始揀貨 | `web/src/features/fulfillment/PickListPage.tsx` | ✅ |
-| Coordinator PACKED 訂單列表 | `web/src/features/orders/CoordinatorOrdersPage.tsx` | ✅ |
-| Tracking 精確搜尋 | `web/src/features/tracking/TrackingPage.tsx` | ✅ |
-| 中英資料檢視 | `web/src/features/admin/DataInspectorPage.tsx` | ✅ Manager `/admin/data`（Firestore collections） |
-| Seed | `seed/seed.ts` | ✅（emulator） |
-| CI／deploy／PR／issue templates | `.github/` | ✅ |
-| Rules tests | `tests/rules/` | ✅ 7 tests passed（emulator） |
-| End-to-end smoke | `tests/integration/smoke.ts` | ✅ 揀貨→打包→標籤→派送→交接→查詢 |
-| Full CI sequence | `emulators:exec` | ✅ rules 7/7 → seed → smoke passed |
+| Packer 揀貨＋完成表單 | `web/src/features/fulfillment/PickListPage.tsx` | ✅ |
+| Pack 頁＋**正式標籤 PDF** | `PackPage.tsx`、`functions/src/modules/fulfillment/label-pdf.ts` | ✅ PDFKit＋Code128＋QR，上傳 Storage，可下載 |
+| Coordinator 建立派送／分配／交接 | `web/src/features/dispatch/` | ✅ |
+| Tracking 精確搜尋＋時間軸＋**Google Maps（有 key 時）** | `TrackingPage.tsx`、`components/TrackingMap.tsx` | ✅ 無 key 時顯示提示，不影響時間軸 |
+| **E 庫存作業頁** | `web/src/features/inventory/InventoryPage.tsx` | ✅ 總覽／入庫／上架／盤點審批／調整／異動 |
+| Manager overview／Data Inspector | `web/src/features/orders/`、`features/admin/` | ✅ |
+| Seed（含 reservations／locations／收貨／盤點） | `seed/seed.ts` | ✅ |
+| API-level smoke（F＋E＋PDF 下載） | `tests/integration/smoke.ts` | ✅ 全流程通過 |
+| Playwright 瀏覽器 E2E | `tests/e2e/`、`playwright.config.ts` | ✅ 4 tests |
+| CI／deploy／PR／issue templates | `.github/` | ✅ 含 e2e job |
 
-### Callable 實作程度
+### 1.2 Callable 清單（16 支）
 
-| Callable | 狀態 | 備註 |
+| Callable | 角色 | 狀態 |
 | --- | --- | --- |
-| `syncMyRole` | ✅ | Google 登入後設 custom claim |
-| `startPickList` | ✅ | transaction + version + audit |
-| `completePickList` | ✅ | 短揀、數量驗證、order items 彙總 |
-| `createPackage` | ✅ | counter 產生 packageNo |
-| `addPackageItems` | ✅ | `packagedQty` 防 over-pack |
-| `sealPackage` | ✅ | `packedQty`、order PACKED 判斷 |
-| `generateLabel` | 🟡 | metadata／barcode／reprint；**PDF 產生與 Storage 上傳仍是 TODO** |
-| `createDispatch` | ✅ | idempotency、package locks、active dispatch lock |
-| `assignCarrierFleet` | ✅ | version + fleet/carrier 驗證 |
-| `confirmHandover` | ✅ | transaction + inventory plan/apply + exactly once |
-| `searchDispatches` | ✅ | 精確搜尋；Packer 欄位最小化 |
-| `addTrackingEvent` | 🟡 | P1；基本狀態轉換已寫 |
-
-> ✅ = 程式已寫，仍需要用 emulator 做整合測試。  
-> 🟡 = scaffold／部分實作，見 §3 TODO。
+| `syncMyRole` | 已登入使用者 | ✅ |
+| `startPickList`／`completePickList` | Packer | ✅ |
+| `createPackage`／`addPackageItems`／`sealPackage` | Packer | ✅ |
+| `generateLabel` | Packer | ✅ PDF＋Storage（`pdfPending: false`） |
+| `createDispatch`／`assignCarrierFleet`／`confirmHandover` | Coordinator | ✅ 冪等、版本鎖、reservation 驗證 |
+| `searchDispatches` | Coordinator／Manager／Packer | ✅ 空字串欄位相容 |
+| `addTrackingEvent` | Manager | ✅ 時間順序、狀態語意、座標、外部事件冪等 |
+| `receiveInbound` | Staff／Manager | ✅ 收貨＋movement，receiptNo 冪等 |
+| `putAway` | Staff／Manager | ✅ 收貨剩餘量、來源／目標庫位 |
+| `submitCycleCount` | Staff／Manager | ✅ PENDING，不动库存 |
+| `approveCycleCount` | Manager | ✅ 核准才調整 onHand／庫位，駁回需原因 |
+| `adjustStock` | Manager | ✅ 正負調整、可同步庫位、adjustmentId 冪等 |
 
 ---
 
-## 2. 本機啟動
+## 2. 本機啟動與驗證
 
 ```bash
 npm ci
+npm run build            # functions + web
 npm run emulators        # terminal 1
 npm run seed             # terminal 2
 npm run dev:web          # terminal 3 -> http://localhost:5173
 ```
 
-測試帳號（seed）：
+測試帳號（seed，密碼皆 `Dev@12345`）：
 
-| 角色 | Email | Password |
+| 角色 | Email | 首頁 |
 | --- | --- | --- |
-| Packer | `packer@wms.local` | `Dev@12345` |
-| Coordinator | `coordinator@wms.local` | `Dev@12345` |
-| Manager | `manager@wms.local` | `Dev@12345` |
-| Staff | `staff@wms.local` | `Dev@12345` |
+| Packer | `packer@wms.local` | `/packer/pick-lists` |
+| Coordinator | `coordinator@wms.local` | `/coordinator/orders` |
+| Manager | `manager@wms.local` | `/manager/overview` |
+| Staff | `staff@wms.local` | `/inventory` |
 
 Demo 資料：
 
 - `ORD-20261030-0001`：ALLOCATED，Packer 可開始揀貨。
 - `ORD-20261030-0003`：PACKED，2 個 LABELED package，可建立派送。
 - `ORD-20261030-0004`：READY_TO_DISPATCH，`DSP-20261030-0001` ASSIGNED，可交接。
-- `ORD-20261030-0005`：DISPATCHED／IN_TRANSIT，`TRK-0002` 可查詢。
-- 庫存：`SKU-001` 100/20、`SKU-002` 50/10、`SKU-003` 30/5（onHand／reserved）。
+- `ORD-20261030-0005`：DISPATCHED／IN_TRANSIT，`TRK-0002` 可查詢（含 Taipei Hub 座標）。
+- 庫存：`SKU-001` 100／20、`SKU-002` 50／12、`SKU-003` 30／0（onHand／reserved）。
+- 庫位：`LOC-A1` 60、`LOC-A2` 40、`LOC-B1` 30、`LOC-B2` 20、`LOC-C1` 30。
+- E 示範：`INB-20261030-0001`（已上架）、`CC-20261030-0001`（PENDING，可審批）。
 
-常用指令：
+指令：
 
 ```bash
-npm run typecheck
-npm test
-npm run build
-npm run test:rules       # 需 emulator
-npm run test:smoke       # 需 emulator + seed
+npm run typecheck        # shared／functions／web
+npm test                 # 39 unit tests
+npm run build            # functions + web
+npm run test:rules       # 需 emulator；10 tests
+npm run test:smoke       # 需 emulator + seed；F＋E＋PDF
+npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 ```
 
----
+2026-11-11 實測結果：
 
-## 3. 尚未完成（TODO）
-
-### 3.1 功能
-
-- [ ] **標籤 PDF**：`generateLabel` 目前只寫 metadata，`pdfUrl` 回 `null`。要加 `pdfkit`／`bwip-js`，上傳 Storage，更新 `labels.pdfPath`。前端目前提供瀏覽器列印版（非正式 PDF）。
-- [x] **Packer 揀貨完成頁**：`PickListPage` 已接完成表單（逐行 picked／short＋原因）。
-- [x] **Pack 頁**：`PackPage` 已接建立 package／加入品項／封箱／產生標籤（瀏覽器列印）。
-- [x] **Coordinator 建立派送 wizard**：`DispatchCreatePage` 已接 LABELED packages、carrier／fleet／pickupAt、Idempotency-Key。
-- [x] **Dispatch detail／assign／handover UI**：`DispatchDetailPage` 已接分配與交接。
-- [x] **Tracking 詳情／時間軸**：`TrackingPage` 已加詳情 drawer 與 timeline。**Google Maps（P1）未接。**
-- [x] **Manager overview 真實統計**：已接 Firestore count（待派送／進行中／今日交接）。
-- [ ] **E2E**：已有 API-level smoke（`tests/integration/smoke.ts`）；Playwright 瀏覽器 E2E 未建立。
-- [ ] **Google Maps**：P1；需要 API key。
-
-### 3.2 整合／E 的介面
-
-- [ ] E 的正式 inventory 模組：目前 `FirestoreInventoryPort` 是參考實作（`inventory/{skuId}`、`stockMovements`）；E 可替換，但**必須維持 `planConsume`／`applyConsume` 契約**。
-- [ ] Reservation 明細：`assertReservation` 目前 no-op；若 E 有 `reservations` collection，請補驗證。
-- [ ] 短揀原因枚舉：shared 已有 `SHORTAGE_REASONS`；前端表單要接。
-
-### 3.3 部署／G
-
-- [ ] Firebase 真專案（`wms-dev`／`wms-prod`）與 Blaze。
-- [ ] Google OAuth consent／test users／authorized domains。
-- [ ] `.firebaserc` 真實 project ID；service account；GitHub secret。
-- [ ] 首次 `firebase deploy --only firestore:rules,firestore:indexes,storage`。
-- [ ] `deploy.yml` 首次手動跑 dev。
-- [ ] Branch protection／CODEOWNERS 真實帳號。
+| 項目 | 結果 |
+| --- | --- |
+| `npm run typecheck` | 三個 workspace 通過 |
+| `npm test` | 5 files／39 tests passed |
+| `npm run build` | 成功；web 已拆 chunk（firebase 592 KB、antd 1,016 KB、react 264 KB、vendor 258 KB、index 100 KB） |
+| `npm run test:rules` | 10／10 passed |
+| `npm run test:smoke` | 揀貨→打包→PDF 上傳／下載→派送→交接→搜尋→入庫→上架→盤點→審批→調整 全綠 |
+| `npm run test:e2e` | 4／4 passed（Packer、Staff 庫存、Coordinator、Tracking＋地圖 fallback） |
 
 ---
 
-## 4. 建議下一步（按順序）
+## 3. 仍待外部設定的項目（程式已完成）
 
-1. **G**：完成 `docs/06-g-setup-checklist.md` 的 GitHub／Firebase 設定；跑 `npm ci`、`npm test`、`npm run build`、emulator + seed。
-2. **F**：用 emulator 驗證 `startPickList` → `completePickList`（含短揀）→ `createPackage` → `addPackageItems` → `sealPackage` → `generateLabel` → `createDispatch` → `assignCarrierFleet` → `confirmHandover`。
-3. **E**：確認 inventory 資料模型與 `planConsume/applyConsume`；把 `FirestoreInventoryPort` 換成正式實作（或補 reservation 驗證）。
-4. **F**：補 PickList 完成頁、Pack 頁、Dispatch wizard／detail、Tracking timeline。
-5. **G**：把 integration tests（emulator）接進 CI；部署 dev；Google 登入驗收。
-6. 最後才做 Maps、Manager 統計、E2E、美化。
+### 3.1 G — 真實 Firebase／GitHub
+
+- [ ] 建立 `wms-dev`／`wms-prod` Firebase 專案並升級 Blaze、設定 budget alert。
+- [ ] Google OAuth consent、test users、authorized domains。
+- [ ] `.firebaserc` 的 `wms-dev`／`wms-prod` 改為真實 project ID。
+- [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
+- [ ] 首次 `firebase deploy` 與 Hosting URL。
+- [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。
+- [ ] README 的 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 與 Logbook 個人欄位由組員確認。
+- [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
+
+> 這些都需要 Firebase 主控台／GitHub Settings 權限，程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
+
+### 3.2 執行期選項
+
+- **Google Maps**：程式已完成；需在 `web/.env` 設 `VITE_GOOGLE_MAPS_API_KEY` 才會顯示地圖，否則顯示提示並保留時間軸。
+- **標籤 PDF 中文字型**：預設 Helvetica 只含 Latin。若客戶名稱含中文，部署時設 `LABEL_FONT_PATH` 指向 TTF／OTF（例如 Noto Sans TC），並把字型檔一併打包。
+- **Cloud Functions 依賴**：`pdfkit`／`bwip-js` 目前由 tsup external，部署時確認 `functions` 的 `node_modules` 或 npm install 能解析這兩個套件（見 §5 風險）。
+
+### 3.3 刻意留待後續（非 Phase 1 阻擋項）
+
+- 取消／退貨／VOID 流程、多訂單合併派送、承運商／車隊 CRUD。
+- 真實承運商 webhook／GPS、電子簽章、離線 PDA、HazMat／冷鏈。
+- App Check、rate limit、備份、營運 BI。
 
 ---
 
-## 5. 檔案地圖（F）
+## 4. 檔案地圖（更新後）
 
 ```text
-packages/shared/
-  src/roles.ts            角色 enum
-  src/statuses.ts         狀態機 + transitions
-  src/errors.ts           app error codes → HttpsError
-  src/schemas.ts          zod input schemas
-  src/types.ts            Firestore document types
+packages/shared/src/
+  roles.ts / statuses.ts / types.ts / schemas.ts / errors.ts
 
 functions/src/
-  core/                   pure state machines / validators / tests
-  inventory/              InventoryPort + Firestore reference + fake
-  modules/auth/           syncMyRole
-  modules/fulfillment/    pick list + package/label callables
-  modules/dispatch/       dispatch/assign/handover/search/tracking callables
-  shared/                 firestore, roles, appError, idempotency, audit
+  core/                     state machines + tracking + validators + tests
+  inventory/                InventoryPort + Firestore implementation + fake
+  modules/auth/             syncMyRole
+  modules/fulfillment/      pick list, package, label-pdf
+  modules/dispatch/         dispatch / assign / handover / search / tracking
+  modules/inventory/        receiveInbound / putAway / cycleCount / adjustStock
+  shared/                   firestore, storage, roles, appError, idempotency, audit
 
 web/src/
-  app/                    router/providers
-  features/auth/          Google/email login, role guard
-  features/fulfillment/   pick list page, pack placeholder
-  features/orders/        coordinator orders, manager overview
-  features/dispatch/      dispatch list/create/detail placeholders
-  features/tracking/      tracking search
+  app/ components/ i18n/ lib/
+  features/auth/ fulfillment/ orders/ dispatch/ tracking/ inventory/ admin/
 
 firestore.rules / firestore.indexes.json / storage.rules
 seed/seed.ts
-tests/rules/
-.github/workflows/
+tests/rules/ tests/integration/ tests/e2e/
+.github/workflows/ci.yml, deploy.yml
+playwright.config.ts
 ```
 
 ---
 
-## 6. 已知風險
+## 5. 已知風險
 
-- **Functions 部署與 monorepo**：functions 用 tsup 把 `packages/shared` 與 zod bundle 進 `lib/`；不要讓 runtime 依賴 workspace symlink。若 deploy 出現 `Cannot find module`，先檢查 `functions/lib/index.js` 是否包含 shared 程式。
-- **Firestore rules 查詢限制**：前端 query 必須帶符合 rules 的 filter（Packer 的 `assigneeId == uid`；order status 限制），否則整個 query 會被拒。
-- **Transaction read-before-write**：`inventoryPort.planConsume` 必須只讀，`applyConsume` 必須只寫；F 的所有 read 要在 write 之前。
-- **500-doc transaction limit**：目前 demo 資料很小；若包裝／品項變多，要分批或改資料模型。
-- **成本欄位**：Packer 可讀 `orders`；成本只能放 `orderCosts`（Manager only）。
-- **Offline PDA**：SRS 2.3.3 不在 MVP；Firestore offline cache 不等於完整離線同步。
-- **標籤 PDF**：目前 placeholder；Demo 前必須補，否則 `generateLabel` 只回 metadata。
+- **Functions 部署與 monorepo**：functions 以 tsup 打包 `packages/shared` 與 zod；`firebase-admin`、`firebase-functions`、`pdfkit`、`bwip-js` 為 external。若部署出現 `Cannot find module`，先確認 `functions/lib/index.js` 與 functions 的 `node_modules`。
+- **Firestore rules 查詢限制**：前端 query 必須帶符合 rules 的 filter；新增 collection 已同步 rules 與 indexes。
+- **Transaction read-before-write**：`planConsume`／`assertReservation` 只讀，`applyConsume` 只寫；新增 E callable 亦遵守。
+- **500-doc transaction 上限**：目前 demo 資料量小；大量品項需分批。
+- **成本欄位**：Packer 可讀 `orders`；成本只放 `orderCosts`（Manager only）。
+- **Offline PDA**：不在 MVP；Firestore offline cache 不等於完整離線同步。
+- **Storage emulator**：functions emulator 下會自動把 `STORAGE_EMULATOR_HOST` 設為 `localhost:9199`；正式環境改用預設 bucket。

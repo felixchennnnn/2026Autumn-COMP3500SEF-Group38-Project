@@ -9,7 +9,7 @@ export function roleHome(role: Role | null): string {
     case 'WAREHOUSE_MANAGER':
       return '/manager/overview';
     case 'WAREHOUSE_STAFF':
-      return '/tracking';
+      return '/inventory';
     default:
       return '/login';
   }

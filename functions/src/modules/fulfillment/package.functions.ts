@@ -8,7 +8,7 @@ import {
   type OrderStatus,
   type PackageStatus,
 } from '../../shared/domain';
-import { db, dateKey, FieldValue } from '../../shared/firestore';
+import { db, dateKey, FieldValue, Timestamp } from '../../shared/firestore';
 import { appError } from '../../shared/app-error';
 import { mapDomainErrors } from '../../shared/map-domain-errors';
 import { requireRole } from '../../shared/roles';
@@ -17,6 +17,8 @@ import { auditData } from '../../shared/audit';
 import { DomainError } from '../../core/domain-error';
 import { assertPackageTransition } from '../../core/package-state';
 import { assertPackQty } from '../../core/validators';
+import { storageBucket } from '../../shared/storage';
+import { renderLabelPdf } from './label-pdf';
 
 export const createPackage = onCall({ region: 'asia-east1' }, async (request) => {
   const uid = requireRole(request, 'PACKER');
@@ -281,37 +283,94 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
 
-  return mapDomainErrors(async () =>
-    db.runTransaction(async (tx) => {
-      const packageRef = db.doc(`packages/${input.packageNo}`);
-      const packageSnap = await tx.get(packageRef);
-      if (!packageSnap.exists) throw new DomainError('NOT_FOUND', { packageNo: input.packageNo });
+  return mapDomainErrors(async () => {
+    const packageRef = db.doc(`packages/${input.packageNo}`);
+    const packageSnap = await packageRef.get();
+    if (!packageSnap.exists) {
+      throw new DomainError('NOT_FOUND', { packageNo: input.packageNo });
+    }
+    const pkg = packageSnap.data() as {
+      orderNo: string;
+      status: PackageStatus;
+      version: number;
+    };
+    if (pkg.status !== 'PACKED' && pkg.status !== 'LABELED') {
+      throw new DomainError('INVALID_STATE', { currentStatus: pkg.status });
+    }
 
-      const pkg = packageSnap.data() as {
+    const packageItemsSnap = await packageRef.collection('items').get();
+    if (packageItemsSnap.empty) {
+      throw new DomainError('VALIDATION_ERROR', { message: '空包裝不可產生標籤' });
+    }
+    const totalQty = packageItemsSnap.docs.reduce(
+      (sum, doc) => sum + Number(doc.get('qty') ?? 0),
+      0,
+    );
+
+    const orderSnap = await db.doc(`orders/${pkg.orderNo}`).get();
+    if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: pkg.orderNo });
+
+    const labelRef = db.doc(`labels/${input.packageNo}`);
+    const existingLabel = await labelRef.get();
+    const nextReprintCount = existingLabel.exists
+      ? Number(existingLabel.get('reprintCount') ?? 0) + 1
+      : 0;
+
+    // Render and upload outside the transaction: Storage I/O must not run
+    // inside a Firestore transaction.
+    const generatedAt = new Date();
+    const pdf = await renderLabelPdf({
+      packageNo: input.packageNo,
+      orderNo: pkg.orderNo,
+      customerName: String(orderSnap.get('customerName') ?? ''),
+      itemCount: packageItemsSnap.size,
+      totalQty,
+      reprintCount: nextReprintCount,
+      generatedAt,
+    });
+    const pdfPath = `labels/${input.packageNo}.pdf`;
+    try {
+      await storageBucket().file(pdfPath).save(pdf, {
+        resumable: false,
+        contentType: 'application/pdf',
+        metadata: {
+          cacheControl: 'private, max-age=0, no-cache',
+          metadata: { packageNo: input.packageNo, orderNo: pkg.orderNo },
+        },
+      });
+    } catch (error) {
+      console.error('generateLabel: failed to upload PDF', error);
+      throw new DomainError('INTERNAL_ERROR', { message: '標籤 PDF 上傳失敗' });
+    }
+
+    return db.runTransaction(async (tx) => {
+      // Re-read inside the transaction so status/version cannot race the upload.
+      const txPackageSnap = await tx.get(packageRef);
+      if (!txPackageSnap.exists) {
+        throw new DomainError('NOT_FOUND', { packageNo: input.packageNo });
+      }
+      const txPkg = txPackageSnap.data() as {
         orderNo: string;
         status: PackageStatus;
         version: number;
       };
-      if (pkg.status !== 'PACKED' && pkg.status !== 'LABELED') {
-        throw new DomainError('INVALID_STATE', { currentStatus: pkg.status });
+      if (txPkg.status !== 'PACKED' && txPkg.status !== 'LABELED') {
+        throw new DomainError('INVALID_STATE', { currentStatus: txPkg.status });
       }
 
-      const packageItemsSnap = await tx.get(packageRef.collection('items'));
-      if (packageItemsSnap.empty) {
-        throw new DomainError('VALIDATION_ERROR', { message: '空包裝不可產生標籤' });
-      }
-
-      const labelRef = db.doc(`labels/${input.packageNo}`);
       const labelSnap = await tx.get(labelRef);
       const reprintCount = labelSnap.exists
         ? Number(labelSnap.get('reprintCount') ?? 0) + 1
         : 0;
 
-      const orderSnap = await tx.get(db.doc(`orders/${pkg.orderNo}`));
-      if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: pkg.orderNo });
+      const orderRef = db.doc(`orders/${txPkg.orderNo}`);
+      const txOrderSnap = await tx.get(orderRef);
+      if (!txOrderSnap.exists) {
+        throw new DomainError('NOT_FOUND', { orderNo: txPkg.orderNo });
+      }
 
       const activeDispatchSnap = await tx.get(
-        db.doc(`activeDispatchByOrder/${pkg.orderNo}`),
+        db.doc(`activeDispatchByOrder/${txPkg.orderNo}`),
       );
       const dispatchNo = activeDispatchSnap.exists
         ? String(activeDispatchSnap.get('dispatchNo'))
@@ -323,7 +382,10 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
           packageNo: input.packageNo,
           barcode: input.packageNo,
           format: 'PDF_A6_CODE128_QR',
-          pdfPath: `labels/${input.packageNo}.pdf`,
+          pdfPath,
+          pdfSize: pdf.length,
+          pdfGeneratedAt: Timestamp.fromDate(generatedAt),
+          pdfPending: false,
           dispatchNo,
           printedAt: FieldValue.serverTimestamp(),
           reprintCount,
@@ -335,7 +397,7 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
         { merge: true },
       );
 
-      const nextVersion = pkg.version + 1;
+      const nextVersion = txPkg.version + 1;
       tx.update(packageRef, {
         status: 'LABELED',
         version: nextVersion,
@@ -349,22 +411,22 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
           action: 'LABEL_PRINTED',
           entityType: 'package',
           entityId: input.packageNo,
-          after: { barcode: input.packageNo, reprintCount },
+          after: { barcode: input.packageNo, reprintCount, pdfPath, pdfSize: pdf.length },
           requestId: request.rawRequest?.headers?.['x-request-id'] as string | undefined,
         }),
       );
 
-      // TODO(F): generate A6 PDF with pdfkit + Code128/QR, upload to
-      // Storage at labels/{packageNo}.pdf, then update label.pdfPath.
       return {
         data: {
           packageNo: input.packageNo,
           barcode: input.packageNo,
           reprintCount,
+          pdfPath,
           pdfUrl: null,
-          pdfPending: true,
+          pdfPending: false,
+          pdfSize: pdf.length,
         },
       };
-    }),
-  );
+    });
+  });
 });

@@ -1,5 +1,7 @@
 # 01 — 技術棧決策（Tech Stack）
 
+> ⚠️ **歷史文件（2026-10-24）**：本文件描述的 NestJS + PostgreSQL 方案已被 2026-10-30 的 **React + Firebase** 方案取代。現行技術棧與實作請以 [`05-f-firebase-blueprint.md`](./05-f-firebase-blueprint.md)、[`07-f-implementation-status.md`](./07-f-implementation-status.md) 與 [`README.md`](../README.md) 為準。
+
 | 項目 | 內容 |
 | --- | --- |
 | 階段 | Phase 1 — 需求奠基 |

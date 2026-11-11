@@ -7,11 +7,19 @@ export interface ConsumeInput {
   items: { skuId: string; qty: number }[];
 }
 
+export interface ConsumeLocationPlan {
+  locationCode: string;
+  qty: number;
+  beforeQty: number;
+}
+
 export interface ConsumeItemPlan {
   skuId: string;
   qty: number;
   beforeOnHand: number;
   beforeReserved: number;
+  /** Physical bin balances to decrement (deterministic locationCode order). */
+  locations: ConsumeLocationPlan[];
 }
 
 export interface ConsumePlan {

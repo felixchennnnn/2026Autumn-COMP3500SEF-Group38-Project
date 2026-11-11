@@ -135,6 +135,42 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // E — inventory module (reads only; all writes go through callables)
+    match /inventory/{skuId} {
+      allow read: if isManager() || isStaff();
+      allow write: if false;
+    }
+
+    match /inventoryLocations/{locationId} {
+      allow read: if isManager() || isStaff();
+      allow write: if false;
+    }
+
+    match /stockMovements/{movementId} {
+      allow read: if isManager() || isStaff();
+      allow write: if false;
+    }
+
+    match /inboundReceipts/{receiptNo} {
+      allow read: if isManager() || isStaff();
+      allow write: if false;
+    }
+
+    match /cycleCounts/{countId} {
+      allow read: if isManager() || isStaff();
+      allow write: if false;
+    }
+
+    match /stockAdjustments/{adjustmentId} {
+      allow read: if isManager();
+      allow write: if false;
+    }
+
+    match /reservations/{orderNo} {
+      allow read: if isManager() || isCoordinator() || isStaff();
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -53,6 +53,27 @@ export const SHORTAGE_REASONS = [
 ] as const;
 export type ShortageReason = (typeof SHORTAGE_REASONS)[number];
 
+export const CYCLE_COUNT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type CycleCountStatus = (typeof CYCLE_COUNT_STATUSES)[number];
+
+export const INVENTORY_MOVEMENT_TYPES = [
+  'INBOUND',
+  'PUT_AWAY',
+  'DISPATCH',
+  'ADJUSTMENT',
+] as const;
+export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
+
+export const STOCK_ADJUSTMENT_REASONS = [
+  'DAMAGED',
+  'LOST',
+  'FOUND',
+  'SYSTEM_CORRECTION',
+  'SUPPLIER_ERROR',
+  'OTHER',
+] as const;
+export type StockAdjustmentReason = (typeof STOCK_ADJUSTMENT_REASONS)[number];
+
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   CREATED: ['ALLOCATED', 'CANCELLED'],
   ALLOCATED: ['PICKING', 'CANCELLED'],
