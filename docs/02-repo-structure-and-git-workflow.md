@@ -1,5 +1,7 @@
 # 02 — GitHub 建倉、目錄結構與分支策略
 
+> ⚠️ **部分歷史文件（2026-10-24）**：GitHub Flow、分支命名、Conventional Commits 與 PR 規範仍然適用；但目錄結構已改為 npm workspaces（`packages/shared`、`functions`、`web`），NestJS 的 `apps/api` 路徑已不存在。現行結構見 [`README.md`](../README.md)。
+
 | 項目 | 內容 |
 | --- | --- |
 | 階段 | Phase 1 — 需求奠基 |

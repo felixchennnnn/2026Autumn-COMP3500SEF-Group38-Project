@@ -5,13 +5,27 @@ import { DomainError } from '../core/domain-error';
 import type {
   ConsumeInput,
   ConsumeItemPlan,
+  ConsumeLocationPlan,
   ConsumePlan,
   InventoryPort,
 } from './inventory.port';
 
+export function inventoryLocationId(skuId: string, locationCode: string): string {
+  return `${skuId}__${locationCode}`;
+}
+
 /**
- * Reference implementation of E's inventory contract.
- * E owns this model; replace or extend it when the real inventory module lands.
+ * E's inventory implementation.
+ *
+ * Data model:
+ *   inventory/{skuId}                     onHand / reserved / available
+ *   inventoryLocations/{skuId}__{loc}     physical bin balance
+ *   reservations/{orderNo}                ACTIVE until handover consumes it
+ *   stockMovements/{autoId}               append-only audit trail
+ *
+ * Invariants:
+ *   available = onHand - reserved >= 0
+ *   sum(inventoryLocations.qty) = onHand (when location tracking is used)
  */
 export class FirestoreInventoryPort implements InventoryPort {
   async planConsume(tx: Transaction, input: ConsumeInput): Promise<ConsumePlan> {
@@ -27,7 +41,13 @@ export class FirestoreInventoryPort implements InventoryPort {
     }
 
     const items: ConsumeItemPlan[] = [];
-    const shortages: { skuId: string; required: number; onHand: number; reserved: number }[] = [];
+    const shortages: {
+      skuId: string;
+      required: number;
+      onHand: number;
+      reserved: number;
+      locationQty?: number;
+    }[] = [];
 
     for (const [skuId, qty] of totals) {
       const snap = await tx.get(db.doc(`inventory/${skuId}`));
@@ -37,7 +57,41 @@ export class FirestoreInventoryPort implements InventoryPort {
         shortages.push({ skuId, required: qty, onHand, reserved });
         continue;
       }
-      items.push({ skuId, qty, beforeOnHand: onHand, beforeReserved: reserved });
+
+      const locationSnap = await tx.get(
+        db
+          .collection('inventoryLocations')
+          .where('skuId', '==', skuId)
+          .where('qty', '>', 0),
+      );
+      const locationDocs = locationSnap.docs
+        .map((doc) => ({
+          locationCode: String(doc.get('locationCode') ?? doc.id.split('__')[1] ?? doc.id),
+          qty: Number(doc.get('qty') ?? 0),
+        }))
+        .sort((a, b) => a.locationCode.localeCompare(b.locationCode));
+
+      const locations: ConsumeLocationPlan[] = [];
+      if (locationDocs.length > 0) {
+        const locationQty = locationDocs.reduce((sum, doc) => sum + doc.qty, 0);
+        if (locationQty < qty) {
+          shortages.push({ skuId, required: qty, onHand, reserved, locationQty });
+          continue;
+        }
+        let remaining = qty;
+        for (const location of locationDocs) {
+          if (remaining === 0) break;
+          const take = Math.min(remaining, location.qty);
+          locations.push({
+            locationCode: location.locationCode,
+            qty: take,
+            beforeQty: location.qty,
+          });
+          remaining -= take;
+        }
+      }
+
+      items.push({ skuId, qty, beforeOnHand: onHand, beforeReserved: reserved, locations });
     }
 
     if (shortages.length > 0) {
@@ -61,6 +115,16 @@ export class FirestoreInventoryPort implements InventoryPort {
         updatedAt: FieldValue.serverTimestamp(),
       });
 
+      for (const location of item.locations) {
+        tx.update(
+          db.doc(`inventoryLocations/${inventoryLocationId(item.skuId, location.locationCode)}`),
+          {
+            qty: FieldValue.increment(-location.qty),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+        );
+      }
+
       tx.create(db.collection('stockMovements').doc(), {
         skuId: item.skuId,
         type: 'DISPATCH',
@@ -76,10 +140,35 @@ export class FirestoreInventoryPort implements InventoryPort {
         createdAt: FieldValue.serverTimestamp(),
       });
     }
+
+    tx.update(db.doc(`reservations/${plan.orderNo}`), {
+      status: 'CONSUMED',
+      consumedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   }
 
-  async assertReservation(_tx: Transaction, _orderNo: string): Promise<void> {
-    // Reference implementation: inventory.reserved is the reservation balance.
-    // If E adds a separate reservations collection, validate it here.
+  async assertReservation(tx: Transaction, orderNo: string): Promise<void> {
+    const snap = await tx.get(db.doc(`reservations/${orderNo}`));
+    if (!snap.exists) {
+      throw new DomainError('VALIDATION_ERROR', {
+        message: '找不到訂單的庫存保留紀錄',
+        orderNo,
+      });
+    }
+    if (snap.get('status') !== 'ACTIVE') {
+      throw new DomainError('INVALID_STATE', {
+        reason: 'RESERVATION_NOT_ACTIVE',
+        orderNo,
+        status: snap.get('status'),
+      });
+    }
+    const items = snap.get('items');
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new DomainError('VALIDATION_ERROR', {
+        message: '庫存保留紀錄沒有品項',
+        orderNo,
+      });
+    }
   }
 }

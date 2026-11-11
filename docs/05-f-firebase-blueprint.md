@@ -17,7 +17,8 @@
 
 > 本文件**取代** [`04-f-module-blueprint.md`](./04-f-module-blueprint.md) §5–§8 的 PostgreSQL／Prisma／NestJS 實作細節。  
 > `04` 的 §1–§4（範圍、角色權限、六個用例、狀態機、驗收條件）仍然有效，**不要重寫業務規則**。  
-> `04` §5 的資料表名稱、§7 的 REST 端點、§8 的 `FOR UPDATE` 交易，改用本文件的 Firestore collections 與 callable functions。
+> `04` §5 的資料表名稱、§7 的 REST 端點、§8 的 `FOR UPDATE` 交易，改用本文件的 Firestore collections 與 callable functions。  
+> **2026-11-11 實作更新**：標籤 PDF（pdfkit／bwip-js＋Storage）、Google Maps（`VITE_GOOGLE_MAPS_API_KEY` 開關）、E 的 `reservations`／`inventoryLocations`／`inboundReceipts`／`cycleCounts`／`stockAdjustments` 與 5 支 E callables 均已完成。實際狀態與測試結果以 [`07-f-implementation-status.md`](./07-f-implementation-status.md) 為準；本文件保留原設計契約。
 
 ---
 

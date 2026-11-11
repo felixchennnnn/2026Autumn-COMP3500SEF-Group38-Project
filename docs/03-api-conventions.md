@@ -1,5 +1,7 @@
 # 03 — REST API 契約規範
 
+> ⚠️ **歷史文件（2026-10-24）**：MVP 最終於 2026-10-30 改用 Firebase Callable Functions（見 [`05-f-firebase-blueprint.md`](./05-f-firebase-blueprint.md) §7），本文件的 REST／OpenAPI 規範不再是指定契約。錯誤碼、zod 驗證與冪等原則仍被 callable 沿用。
+
 | 項目 | 內容 |
 | --- | --- |
 | 階段 | Phase 1 — 需求奠基 |

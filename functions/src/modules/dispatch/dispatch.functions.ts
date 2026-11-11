@@ -20,6 +20,7 @@ import { auditData } from '../../shared/audit';
 import { hashRequest } from '../../shared/idempotency';
 import { DomainError } from '../../core/domain-error';
 import { assertDispatchTransition } from '../../core/dispatch-state';
+import { assertTrackingEventSemantics } from '../../core/tracking-state';
 import {
   assertFleetCarrier,
   assertHandoverDiscrepancy,
@@ -346,6 +347,7 @@ export const confirmHandover = onCall({ region: 'asia-east1' }, async (request) 
         throw new DomainError('INVALID_STATE', { currentStatus: orderSnap.get('status') });
       }
 
+      await inventoryPort.assertReservation(tx, dispatch.orderNo);
       const plan = await inventoryPort.planConsume(tx, {
         dispatchNo: input.dispatchNo,
         orderNo: dispatch.orderNo,
@@ -501,6 +503,20 @@ export const addTrackingEvent = onCall({ region: 'asia-east1' }, async (request)
         }
       }
 
+      const lastEventSnap = await tx.get(
+        dispatchRef.collection('trackingEvents').orderBy('occurredAt', 'desc').limit(1),
+      );
+      const previousOccurredAt = lastEventSnap.empty
+        ? null
+        : (lastEventSnap.docs[0]!.get('occurredAt') as Timestamp).toDate();
+      const occurredAt = new Date(input.occurredAt);
+      assertTrackingEventSemantics(
+        current,
+        input.status,
+        occurredAt,
+        previousOccurredAt,
+      );
+
       const orderRef = db.doc(`orders/${dispatchSnap.get('orderNo')}`);
       const orderSnap = await tx.get(orderRef);
       if (!orderSnap.exists) throw new DomainError('NOT_FOUND');
@@ -510,8 +526,10 @@ export const addTrackingEvent = onCall({ region: 'asia-east1' }, async (request)
       tx.create(eventRef, {
         status: input.status,
         location: input.location ?? null,
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
         description: input.description ?? null,
-        occurredAt: Timestamp.fromDate(new Date(input.occurredAt)),
+        occurredAt: Timestamp.fromDate(occurredAt),
         source: 'MANUAL',
         externalEventId: input.externalEventId ?? null,
         createdAt: FieldValue.serverTimestamp(),

@@ -1,8 +1,8 @@
 # 08 — WMS 系統使用手冊（User Guide）
 
 > 對象：組員、Demo 觀眾、接手的開發者。  
-> 版本：2026-10-30（React + Firebase 版）  
-> 目前狀態：**M0 骨架完成**；Packer 揀貨清單、Coordinator 待派送訂單、Tracking 查詢、Manager 資料檢視可用；Pack／Dispatch／Handover 的 UI 仍是 placeholder。後端 callable 已完成並通過 smoke test。
+> 版本：2026-11-11（React + Firebase 版）  
+> 目前狀態：**主流程與 E 庫存作業 UI 已完成**；Packer 揀貨／打包／正式 PDF 標籤、Coordinator 建立派送／分配／交接、Tracking 時間軸＋地圖（有 key 時）、Manager 統計與盤點審批、Staff 入庫／上架／盤點／調整均可用。完整流程已由 smoke 與 Playwright E2E 驗證。
 
 ---
 
@@ -12,12 +12,12 @@ WMS（Warehouse Management System，倉庫管理系統）包含四個角色：
 
 | 角色 / Role | 中文 | English | 目前可用功能 |
 | --- | --- | --- | --- |
-| Packer | 揀貨員 | Packer | 登入、查看自己的揀貨清單、開始揀貨 |
-| Logistics Coordinator | 物流協調員 | Logistics Coordinator | 登入、查看 PACKED 訂單、配送查詢 |
-| Warehouse Manager | 倉庫經理 | Warehouse Manager | 登入、營運總覽（placeholder）、Firestore 資料檢視 |
-| Warehouse Staff | 倉庫員工 | Warehouse Staff | 登入、配送查詢 |
+| Packer | 揀貨員 | Packer | 登入、揀貨清單、開始／完成揀貨、打包、封箱、PDF 標籤下載／列印、配送查詢 |
+| Logistics Coordinator | 物流協調員 | Logistics Coordinator | 登入、PACKED 訂單、建立派送、分配承運商／車隊、確認交接、配送查詢 |
+| Warehouse Manager | 倉庫經理 | Warehouse Manager | 登入、營運總覽（真實統計）、派送明細、新增追蹤事件、Firestore 資料檢視、庫存總覽／盤點審批／庫存調整 |
+| Warehouse Staff | 倉庫員工 | Warehouse Staff | 登入、入庫收貨、上架、盤點、庫存總覽、配送查詢 |
 
-> 完整的「揀貨 → 打包 → 標籤 → 建立派送 → 分配 → 交接 → 查詢」流程已由後端 callable 與 `tests/integration/smoke.ts` 驗證；部分 UI 尚未接上，見 §8。
+> 完整的「揀貨 → 打包 → 標籤 → 建立派送 → 分配 → 交接 → 查詢」流程已由後端 callable、`tests/integration/smoke.ts` 與前端 UI 接上；限制見 §10。
 
 ---
 
@@ -92,22 +92,37 @@ npm run dev:web       # terminal 3
 4. 按 **開始揀貨 / Start Picking**：
    - 揀貨單狀態 → `進行中 / In Progress`
    - 訂單狀態 → `PICKING`
-5. 重新整理頁面，狀態會保留。
+5. 按 **完成揀貨 / Complete Picking**，逐行輸入實際揀貨數量：
+   - 未揀足會自動計算短揀，必須選擇短揀原因（缺貨、損壞、遺失、庫位無貨、其他）
+   - 送出後揀貨單 → `已完成 / Completed`，訂單 → `PICKED`
+6. 按 **前往打包 / Go to Packing** 進入打包頁。
 
-> 「完成揀貨」的逐行輸入表單尚未接上；目前需要透過 API smoke test 或下一階段的 UI 完成。
+### 4.1 打包與標籤
+
+1. 在打包頁按 **建立包裝 / Create Package**（可填備註）。
+2. 對 `OPEN` 包裝按 **加入品項 / Add Items**，輸入各品項要放入的數量；累計不可超過已揀數量。
+3. 按 **封箱 / Seal**；封箱後不可再加入品項。
+4. 對 `PACKED` 包裝按 **產生標籤 / Generate Label**：
+   - 後端以 PDFKit 產生 A6 PDF（Code128 條碼＋QR），上傳到 `labels/{packageNo}.pdf`。
+   - 在標籤視窗按 **下載 PDF / Download PDF** 取得正式標籤；**列印標籤 / Print Label** 仍保留為瀏覽器列印備份。
+   - 重印會遞增 `reprintCount`，PDF 內容相同但 footer 會記錄重印次數。
+5. 當所有已揀品項都封箱後，訂單狀態會自動變成 `PACKED`，Coordinator 即可建立派送。
 
 ---
 
-## 5. Coordinator 使用流程（已實作部分）
+## 5. Coordinator 使用流程
 
 1. 用 `coordinator@wms.local` / `Dev@12345` 登入。
 2. 左側選單 → **待派送訂單 / Orders to Dispatch**。
-3. 看到 `PACKED` 訂單，例如：
-   - `ORD-20261030-0003`
-   - 客戶 `Customer C`
-   - 狀態 `已打包 / Packed`
-4. **派送單 / Dispatch Orders** 目前是 placeholder；建立派送、分配承運商／車隊、交接的 UI 會在 M4／M5 接上。
-5. 可以先用 **配送查詢 / Delivery Tracking** 查已存在的派送單。
+3. 看到 `PACKED` 訂單，例如 `ORD-20261030-0003`（客戶 `Customer C`）。
+4. 按 **建立派送 / Create Dispatch**：
+   - 系統會列出此訂單所有 `LABELED` 包裝（MVP 必須全部納入）
+   - 可選擇承運商與車隊（也可稍後分配）、取件時間、追蹤編號
+   - 送出後建立派送單並進入明細頁
+5. 在派送明細頁：
+   - `CREATED`：分配承運商／車隊
+   - `ASSIGNED`：輸入收貨人並 **確認交接**（可勾選差異並填寫說明）
+6. 左側選單 → **派送單 / Dispatch Orders** 可查看全部派送單與狀態。
 
 ---
 
@@ -124,8 +139,10 @@ npm run dev:web       # terminal 3
 
 3. 按 **查詢 / Search**。
 4. 表格會顯示派送單號、訂單編號、狀態、承運商、車牌、追蹤編號、交接時間。
+5. 按 **時間軸 / Timeline** 開啟詳情 drawer，可看包裝清單、完整配送事件時間軸與配送地圖。
 
-> 這是精確查詢，不支援全文搜尋或模糊搜尋。
+> 這是精確查詢，不支援全文搜尋或模糊搜尋。  
+> 地圖需要 `web/.env` 的 `VITE_GOOGLE_MAPS_API_KEY`；未設定時會顯示提示，時間軸仍正常。只有帶 `lat`／`lng` 的追蹤事件會標在地圖上（seed 的 `DSP-20261030-0002` 有台北座標）。
 
 ---
 
@@ -134,7 +151,9 @@ npm run dev:web       # terminal 3
 ### 7.1 營運總覽
 
 - 左側選單 → **營運總覽 / Operations Overview**
-- 目前是 placeholder，數字為 0；M7 會接真實統計。
+- 顯示即時統計：待派送訂單、進行中派送、今日已交接
+- 按 **重新整理 / Refresh** 更新
+- Manager 也可在派送明細頁新增追蹤事件（`PICKED_UP`、`IN_TRANSIT`、`OUT_FOR_DELIVERY`、`DELIVERED`、`EXCEPTION`、`RETURNED`）
 
 ### 7.2 Firestore 資料檢視（中英）
 
@@ -166,9 +185,28 @@ npm run dev:web       # terminal 3
 
 ---
 
+### 7.5 庫存作業（Warehouse Staff／Manager）
+
+Staff 登入後首頁是 **庫存作業 / Inventory Operations**（`/inventory`），Manager 也可從左側選單進入。
+
+| 頁籤 | 操作 |
+| --- | --- |
+| 庫存總覽 / Overview | 看 `inventory` 的 onHand／reserved／available 與各庫位 `inventoryLocations` 數量 |
+| 入庫收貨 / Inbound | 收貨單號（自動帶入）、SKU、數量、供應商、落點（預設 `RECEIVING`）；送出後 onHand 增加並寫 `stockMovements` |
+| 上架 / Put-away | 選擇仍有剩餘量的收貨單，輸入數量與目標庫位；來源 `RECEIVING` 減少、目標庫位增加 |
+| 盤點 / Cycle Count | 輸入盤點單號、SKU、庫位、實盤數量；建立 PENDING 盤點單，不動庫存 |
+| 庫存調整 / Adjustment | 只有 Manager 可見；輸入正負調整量、原因與可選庫位，直接調整 onHand |
+| 異動紀錄 / Movements | 最近 40 筆 INBOUND／PUT_AWAY／DISPATCH／ADJUSTMENT |
+
+- Manager 在盤點頁籤對 PENDING 單按 **核准 / Approve**：差額寫入 onHand 與庫位；按 **駁回 / Reject** 必須填原因。
+- 收貨單號與調整單號都有冪等保護：相同單號重送不會重複加庫存。
+- Seed 已提供 `INB-20261030-0001`（已上架）與 `CC-20261030-0001`（PENDING，可直接示範審批）。
+
+---
+
 ## 8. 完整流程 Demo（API Level）
 
-目前 UI 尚未完成全部流程，但後端 callable 已可用。用 smoke test 展示完整流程：
+UI 與後端 callable 都已可用；用 smoke test 可一鍵展示 F＋E 完整流程：
 
 ```bash
 # 需先啟動 emulators，並在另一個 terminal：
@@ -179,11 +217,13 @@ npm run test:smoke
 
 1. Packer 開始揀貨
 2. 完成揀貨（含短揀 `DAMAGED`）
-3. 建立 package → 加入品項 → 封箱 → 產生標籤
+3. 建立 package → 加入品項 → 封箱 → 產生 PDF 標籤並從 Storage 下載驗證
 4. Coordinator 建立派送單（Idempotency-Key 重送只回同一張）
-5. 確認交接 → 庫存扣減 → 訂單 `DISPATCHED`
+5. 確認交接 → 庫存扣減（含 reservation 驗證）→ 訂單 `DISPATCHED`
 6. Tracking 查詢
 7. 重複交接 → `HANDOVER_ALREADY_COMPLETED`
+8. Staff 收貨 → 上架 → 送出盤點
+9. Manager 核准盤點 → 庫存調整 → 驗證 onHand
 
 執行後資料會被改動；要重置：
 
@@ -198,14 +238,16 @@ npm run seed
 ```bash
 npm run typecheck
 npm test
-npm run test:rules      # 需 emulator
-npm run test:smoke      # 需 emulator + seed
+npm run test:rules      # 需 emulator；10 tests
+npm run test:smoke      # 需 emulator + seed；F＋E＋PDF
+npm run test:e2e        # emulators:exec + seed + Playwright（4 tests）
 npm run seed            # 重置 demo 資料
 ```
 
-- `test:rules`：Firestore rules 7 項測試
-- `test:smoke`：完整 API 流程
-- `seed`：重建 5 張訂單、5 個 package、2 張派送單與測試帳號
+- `test:rules`：Firestore rules 10 項測試（含 Staff 庫存讀取、Packer 禁止讀庫存）
+- `test:smoke`：完整 API 流程（含 PDF 下載與 E 收貨／上架／盤點／調整）
+- `test:e2e`：Packer、Staff 庫存、Coordinator、Tracking＋地圖 fallback
+- `seed`：重建 5 張訂單、5 個 package、2 張派送單、庫存／庫位／reservation／收貨／盤點與測試帳號
 
 ---
 
@@ -213,17 +255,19 @@ npm run seed            # 重置 demo 資料
 
 | 項目 | 狀態 |
 | --- | --- |
-| Packer 完成揀貨表單 | 未接 UI；API 已完成 |
-| Pack 頁（建立包裝／加入品項／封箱） | Placeholder；API 已完成 |
-| 標籤 PDF 產生／Storage 上傳 | TODO；`generateLabel` 暫回 `pdfPending: true` |
-| Coordinator 建立派送 wizard | Placeholder；API 已完成 |
-| 分配承運商／車隊 UI | Placeholder；API 已完成 |
-| 確認交接 UI | Placeholder；API 已完成 |
-| Tracking 詳情／時間軸／Google Maps | 尚未接；目前只有搜尋結果表 |
-| Manager 營運統計 | Placeholder |
+| Packer 完成揀貨表單 | 已接 UI |
+| Pack 頁（建立包裝／加入品項／封箱） | 已接 UI |
+| 標籤 PDF 產生／Storage 上傳 | ✅ 已完成；可下載正式 PDF |
+| 標籤中文字型 | 預設 Helvetica 僅 Latin；需設 `LABEL_FONT_PATH` 才顯示中文客戶名 |
+| Coordinator 建立派送 wizard | 已接 UI |
+| 分配承運商／車隊 UI | 已接 UI |
+| 確認交接 UI | 已接 UI |
+| Tracking 詳情／時間軸 | 已接 UI |
+| Google Maps | ✅ 程式完成；需設 `VITE_GOOGLE_MAPS_API_KEY` |
+| Manager 營運統計 | 已接 Firestore count |
+| E 庫存作業 UI／API | ✅ 收貨、上架、盤點審批、調整、異動 |
 | Google 登入（emulator） | 不支援；請用 Email／Password |
-| 真 Firebase 部署／Google OAuth | 需 G 照 `docs/06` 建專案 |
-| E 的正式 inventory | 目前 `FirestoreInventoryPort` 是參考實作 |
+| 真 Firebase 部署／Google OAuth | 需 G 照 `docs/06` 建專案（程式與 workflow 已就緒） |
 | Offline PDA | MVP 不支援 |
 | 生產環境安全 | App Check／rate limit／backup 尚未做 |
 
@@ -242,6 +286,10 @@ npm run seed            # 重置 demo 資料
 | `socket hang up`／heap OOM | 殘留的 smoke／emulator Node 程序 | 關掉舊程序後重跑 |
 | Port 5173／4000 被佔用 | 舊的 dev server／emulator | 關掉舊 terminal 或程序 |
 | Emulator UI 不是中文 | 官方 UI 只有英文 | 用 `/admin/data` 或瀏覽器翻譯 |
+| 標籤 PDF 中文變空白／方塊 | 預設字型只有 Latin | 設定 `LABEL_FONT_PATH` 指向 CJK TTF／OTF |
+| 地圖顯示「未設定 API key」 | `VITE_GOOGLE_MAPS_API_KEY` 為空 | 建 Maps JavaScript API key 並填入 `web/.env`；不影響時間軸 |
+| `test:e2e` 說找不到瀏覽器 | 未安裝 Chromium | `npm run playwright:install` |
+| Staff 看不到庫存選單 | 帳號角色不是 Staff／Manager | 用 `staff@wms.local` 或 `manager@wms.local` |
 
 ---
 

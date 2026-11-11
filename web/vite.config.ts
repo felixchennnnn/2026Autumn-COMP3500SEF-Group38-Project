@@ -14,4 +14,33 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('firebase') || id.includes('@firebase')) return 'firebase';
+          if (
+            id.includes('/antd/') ||
+            id.includes('@ant-design') ||
+            id.includes('/rc-') ||
+            id.includes('@rc-component')
+          ) {
+            return 'antd';
+          }
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/react-router') ||
+            id.includes('/scheduler/')
+          ) {
+            return 'react';
+          }
+          if (id.includes('@tanstack')) return 'query';
+          return 'vendor';
+        },
+      },
+    },
+  },
 });

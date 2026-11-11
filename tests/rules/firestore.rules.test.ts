@@ -53,6 +53,28 @@ beforeEach(async () => {
       orderNo: 'ORD-1',
       status: 'READY_TO_DISPATCH',
     });
+    await setDoc(doc(db, 'inventory/SKU-001'), {
+      skuId: 'SKU-001',
+      onHand: 100,
+      reserved: 20,
+      available: 80,
+    });
+    await setDoc(doc(db, 'inventoryLocations/SKU-001__LOC-A1'), {
+      skuId: 'SKU-001',
+      locationCode: 'LOC-A1',
+      qty: 100,
+    });
+    await setDoc(doc(db, 'inboundReceipts/INB-1'), {
+      receiptNo: 'INB-1',
+      skuId: 'SKU-001',
+      qty: 10,
+      status: 'RECEIVED',
+    });
+    await setDoc(doc(db, 'reservations/ORD-1'), {
+      orderNo: 'ORD-1',
+      status: 'ACTIVE',
+      items: [{ skuId: 'SKU-001', qty: 5 }],
+    });
   });
 });
 
@@ -96,5 +118,30 @@ describe('firestore.rules', () => {
   it('Packer cannot read a handover record', async () => {
     const db = env.authenticatedContext('packer-1', { role: 'PACKER' }).firestore();
     await assertFails(getDoc(doc(db, 'cargoHandovers/DSP-1')));
+  });
+
+  it('Warehouse staff can read inventory data', async () => {
+    const db = env.authenticatedContext('staff-1', {
+      role: 'WAREHOUSE_STAFF',
+    }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'inventory/SKU-001')));
+    await assertSucceeds(getDoc(doc(db, 'inventoryLocations/SKU-001__LOC-A1')));
+    await assertSucceeds(getDoc(doc(db, 'inboundReceipts/INB-1')));
+    await assertSucceeds(getDoc(doc(db, 'reservations/ORD-1')));
+  });
+
+  it('Packer cannot read inventory or reservations', async () => {
+    const db = env.authenticatedContext('packer-1', { role: 'PACKER' }).firestore();
+    await assertFails(getDoc(doc(db, 'inventory/SKU-001')));
+    await assertFails(getDoc(doc(db, 'reservations/ORD-1')));
+  });
+
+  it('Staff cannot write inventory directly', async () => {
+    const db = env.authenticatedContext('staff-1', {
+      role: 'WAREHOUSE_STAFF',
+    }).firestore();
+    await assertFails(
+      setDoc(doc(db, 'inventory/SKU-001'), { skuId: 'SKU-001', onHand: 999 }),
+    );
   });
 });

@@ -38,6 +38,7 @@ export class FakeInventoryPort implements InventoryPort {
         qty,
         beforeOnHand: current.onHand,
         beforeReserved: current.reserved,
+        locations: [],
       });
     }
 

@@ -52,7 +52,12 @@ const COLLECTIONS = [
   'counters',
   'auditLogs',
   'inventory',
+  'inventoryLocations',
   'stockMovements',
+  'reservations',
+  'inboundReceipts',
+  'cycleCounts',
+  'stockAdjustments',
 ];
 
 type SeedUser = { email: string; name: string; role: string };
@@ -107,7 +112,7 @@ async function seedUsersAndRoles() {
   return byRole;
 }
 
-async function seedMasterData(packerUid: string) {
+async function seedMasterData(packerUid: string, staffUid: string) {
   await db.doc('carriers/CAR-01').set({
     code: 'CAR-01',
     name: 'Carrier A',
@@ -154,16 +159,83 @@ async function seedMasterData(packerUid: string) {
   await db.doc('inventory/SKU-002').set({
     skuId: 'SKU-002',
     onHand: 50,
-    reserved: 10,
-    available: 40,
+    reserved: 12,
+    available: 38,
     updatedAt: CREATED,
   });
   await db.doc('inventory/SKU-003').set({
     skuId: 'SKU-003',
     onHand: 30,
-    reserved: 5,
-    available: 25,
+    reserved: 0,
+    available: 30,
     updatedAt: CREATED,
+  });
+
+  for (const location of [
+    { skuId: 'SKU-001', locationCode: 'LOC-A1', qty: 60 },
+    { skuId: 'SKU-001', locationCode: 'LOC-A2', qty: 40 },
+    { skuId: 'SKU-002', locationCode: 'LOC-B1', qty: 30 },
+    { skuId: 'SKU-002', locationCode: 'LOC-B2', qty: 20 },
+    { skuId: 'SKU-003', locationCode: 'LOC-C1', qty: 30 },
+  ]) {
+    await db.doc(`inventoryLocations/${location.skuId}__${location.locationCode}`).set({
+      skuId: location.skuId,
+      locationCode: location.locationCode,
+      qty: location.qty,
+      updatedAt: CREATED,
+    });
+  }
+
+  const reservationItems = [
+    { skuId: 'SKU-001', qty: 5 },
+    { skuId: 'SKU-002', qty: 3 },
+  ];
+  for (const orderNo of [
+    `ORD-${DAY}-0001`,
+    `ORD-${DAY}-0002`,
+    `ORD-${DAY}-0003`,
+    `ORD-${DAY}-0004`,
+  ]) {
+    await db.doc(`reservations/${orderNo}`).set({
+      orderNo,
+      status: 'ACTIVE',
+      items: reservationItems,
+      updatedAt: CREATED,
+    });
+  }
+  await db.doc(`reservations/ORD-${DAY}-0005`).set({
+    orderNo: `ORD-${DAY}-0005`,
+    status: 'CONSUMED',
+    items: reservationItems,
+    updatedAt: CREATED,
+    consumedAt: HANDED_AT,
+  });
+
+  // Demo data for E's inbound / cycle-count screens.
+  await db.doc(`inboundReceipts/INB-${DAY}-0001`).set({
+    receiptNo: `INB-${DAY}-0001`,
+    skuId: 'SKU-003',
+    qty: 10,
+    putAwayQty: 10,
+    supplierName: 'Demo Supplier',
+    locationCode: 'RECEIVING',
+    status: 'PUT_AWAY',
+    note: 'Seed receipt',
+    receivedBy: staffUid,
+    receivedAt: CREATED,
+  });
+  await db.doc(`cycleCounts/CC-${DAY}-0001`).set({
+    countId: `CC-${DAY}-0001`,
+    skuId: 'SKU-003',
+    locationCode: 'LOC-C1',
+    systemQty: 30,
+    countedQty: 29,
+    difference: -1,
+    status: 'PENDING',
+    version: 1,
+    countedBy: staffUid,
+    countedAt: CREATED,
+    note: 'Seed count — approve in demo',
   });
 
   // Pick list for the ALLOCATED order.
@@ -341,7 +413,8 @@ async function main() {
   await clearCollections();
   const uids = await seedUsersAndRoles();
   const packerUid = uids.PACKER!;
-  await seedMasterData(packerUid);
+  const staffUid = uids.WAREHOUSE_STAFF!;
+  await seedMasterData(packerUid, staffUid);
 
   const baseItems: ItemSeed[] = [
     { skuId: 'SKU-001', skuCode: 'SKU-001', name: 'Item One', requiredQty: 5, pickedQty: 0, packagedQty: 0, packedQty: 0 },
@@ -415,6 +488,8 @@ async function main() {
   await db.doc(`dispatchOrders/DSP-${DAY}-0002/trackingEvents/SEED_1`).set({
     status: 'IN_TRANSIT',
     location: 'Taipei Hub',
+    lat: 25.033,
+    lng: 121.5654,
     description: 'Seed in-transit event',
     occurredAt: IN_TRANSIT_AT,
     source: 'SEED',

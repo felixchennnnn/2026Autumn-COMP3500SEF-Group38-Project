@@ -2,7 +2,8 @@
 
 > 對象：G（整合、CI、部署）。  
 > 目標：把本機 scaffold 變成可協作、可 CI、可部署的 Firebase 專案。  
-> 這份文件只列**需要人工在 GitHub／Firebase Console 完成**的步驟；repo 內已建立的檔案見文末。
+> 這份文件只列**需要人工在 GitHub／Firebase Console 完成**的步驟；repo 內已建立的檔案見文末。  
+> **2026-11-11 狀態**：repo 內的 CI、deploy workflow、rules、indexes、E2E 與本機驗證均已完成；下列打勾項目仍需要 G 以真實 Firebase／GitHub 帳號操作。
 
 ## 0. 本機需求
 
@@ -18,17 +19,12 @@
 
 ### 1.1 建立 repo
 
+repo 已經存在（`https://github.com/chenheungkuen-beep/wms-phase1.git`），以下步驟僅供重建或換 remote 時參考：
+
 ```bash
-# 在專案根目錄（目前尚未 git init）
 git init
 git add .
 git commit -m "chore: scaffold React + Firebase WMS"
-```
-
-- 在 GitHub 建一個 **private** repo（例：`wms-phase1`）。
-- 加入 remote 並 push：
-
-```bash
 git remote add origin git@github.com:<ORG>/<REPO>.git
 git branch -M main
 git push -u origin main
@@ -155,8 +151,11 @@ npm run seed
 # 規則測試（只開 Firestore）
 npx firebase emulators:exec --project demo-wms --only firestore "npm run test:rules"
 
-# API-level smoke（開全部 emulator；先 seed）
+# API-level smoke（開全部 emulator；先 seed；含 PDF 上傳與 E 庫存流程）
 npx firebase emulators:exec --project demo-wms --only auth,firestore,functions,storage "npm run seed && npm run test:smoke"
+
+# 瀏覽器 E2E（會自動 seed；Vite 由 Playwright webServer 啟動）
+npm run test:e2e
 ```
 
 ### 3.3 部署 rules／indexes／storage（dev）
@@ -185,6 +184,8 @@ firebase deploy --project dev
 
 - Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
 - Functions 部署需要 Blaze；若失敗，先看 budget／quota／IAM。
+- `generateLabel` 使用 `pdfkit`／`bwip-js`；若部署後回 `Cannot find module 'pdfkit'`，在 `functions` 目錄執行 `npm install --omit=dev` 或把兩個套件改為 tsup bundle。
+- 若標籤需顯示中文，設定 Functions 環境變數 `LABEL_FONT_PATH` 指向已打包的 CJK TTF／OTF。
 
 ### 3.6 Firestore 備份（建議）
 
@@ -203,8 +204,11 @@ firebase deploy --project dev
 - [ ] Packer 看到自己的 pick list
 - [ ] Packer 看不到別人的 pick list（403）
 - [ ] Coordinator 看到 PACKED 訂單
+- [ ] Packer 產生標籤後可下載 `labels/{packageNo}.pdf`（開啟應為 A6 PDF）
 - [ ] `confirmHandover` 成功扣庫存（seed 的 DSP-20261030-0001）
-- [ ] Tracking 用 `TRK-0001` 查到 DSP-20261030-0001
+- [ ] Tracking 用 `TRK-0001` 查到 DSP-20261030-0001；有 Maps key 時顯示地圖
+- [ ] Staff 在 `/inventory` 完成收貨→上架→盤點
+- [ ] Manager 核准盤點與庫存調整
 - [ ] `auditLogs` 有對應紀錄
 - [ ] 重新整理／重送請求不產生重複資料
 
@@ -214,8 +218,10 @@ firebase deploy --project dev
 
 | 檔案 | 用途 |
 | --- | --- |
-| `.github/workflows/ci.yml` | PR／main：typecheck、test、build、rules tests |
+| `.github/workflows/ci.yml` | PR／main：typecheck、test、build、rules／smoke，另含 Playwright e2e job |
 | `.github/workflows/deploy.yml` | 手動 deploy dev／prod |
+| `playwright.config.ts`、`tests/e2e/` | 瀏覽器 E2E |
+| `tests/integration/smoke.ts` | API smoke（F＋E＋PDF） |
 | `.github/pull_request_template.md` | PR checklist |
 | `.github/ISSUE_TEMPLATE/feature.yml`、`bug.yml` | Issue 模板 |
 | `.github/CODEOWNERS` | 待換成真實帳號 |
