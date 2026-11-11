@@ -113,7 +113,8 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 - [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
 - [ ] 首次 `firebase deploy` 與 Hosting URL。
 - [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。
-- [ ] README 的 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 與 Logbook 個人欄位由組員確認。
+- [x] README 已改為現行 Firebase 版本，移除 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 佔位。
+- [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。
 - [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
 
 > 這些都需要 Firebase 主控台／GitHub Settings 權限，程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
