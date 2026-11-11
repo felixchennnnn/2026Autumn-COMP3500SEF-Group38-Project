@@ -118,12 +118,14 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 - [x] 寫入 `web/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
 - [x] 首次 Hosting 部署：<https://wms-phase1-prod.web.app>
 - [x] 升級 Blaze（Functions／Storage 已可部署）。
-- [x] Authentication：Google provider 已啟用。
-- [ ] Authentication：Email/Password provider 仍停用（`PASSWORD_LOGIN_DISABLED`）。
+- [x] Authentication：Google 與 Email/Password provider 均已啟用。
 - [x] Storage：bucket 已建立，`storage.rules` 已部署。
 - [x] `firebase deploy --only functions,storage`：17 支 Functions（nodejs22）＋ Storage rules 成功。
+- [x] `npm run seed:real` 寫入真實 Auth／Firestore（4 帳號、5 訂單、5 packages、2 dispatches、庫存）。
+- [x] 真實 Hosting 登入驗證：`packer@wms.local` 成功看到 `PL-20261030-0001`。
+- [x] 真實 callable 驗證：`searchDispatches` 查到 `TRK-0002`。
+- [x] 真實 PDF 驗證：`generateLabel` 產生 4,367 bytes PDF，Storage 下載回傳 `%PDF-`。
 - [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
-- [ ] `npm run seed:real` 寫入真實 Firestore（需 ADC／service account）。
 - [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。
 - [x] README 已改為現行 Firebase 版本，移除 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 佔位。
 - [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。

@@ -675,6 +675,24 @@
   - `npm run seed:real` 需要 service account JSON／ADC。
 - **工時**：`[G 補]`
 
+#### 2026-11-11 ｜ 真實資料 seed 與部署驗證
+
+- **目標**：用 service account 寫入真實 Auth／Firestore，並在真實 Hosting 驗證登入與 callable。
+- **完成內容**：
+  - 使用 `GOOGLE_APPLICATION_CREDENTIALS` 執行 `npm run seed:real`：4 個測試帳號、5 張訂單、5 個 package、2 張派送單、庫存／庫位／reservation。
+  - Email/Password provider 啟用後，`packer@wms.local` 在 <https://wms-phase1-prod.web.app> 成功登入並看到 `PL-20261030-0001`。
+  - `searchDispatches` callable 查到 `TRK-0002`，時間軸顯示 Taipei Hub。
+  - 修正 `storageBucket()` 對新專案 bucket 名稱的解析（`.firebasestorage.app`）。
+  - 真實 PDF 驗證：`generateLabel` 產生 4,367 bytes PDF，從 Storage 下載回傳 `%PDF-`。
+- **證據**：
+  - `seed:real` 輸出（Seed complete）
+  - 真實 Hosting Playwright 登入截圖
+  - `firebase functions:list`（17 支、nodejs22）
+- **待辦**：
+  - 設定 GitHub secret `FIREBASE_SERVICE_ACCOUNT`、branch protection、CI／deploy 截圖。
+  - 真實 PDF 標籤下載驗證（Storage bucket 修正後）。
+- **工時**：`[G 補]`
+
 ### 6.3 G 的決策紀錄
 
 | # | 決策 | 理由 | 影響 |

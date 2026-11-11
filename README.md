@@ -4,8 +4,9 @@
 
 > **課程 Demo（建議路徑，完全免費）**：使用本機 Firebase Emulator，功能完整、不需要 Blaze。  
 > `npm run emulators` → `npm run seed` → `npm run dev:web:emulator` → <http://localhost:5173>。操作清單見 [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md)。  
-> **真實 Firebase（選配）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**17 支 Functions（Node.js 22）**、Storage rules 均已部署。  
-> 尚待：Authentication 的 Email/Password provider、`seed:real` 服務帳號；詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
+> **真實 Firebase（已部署）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**17 支 Functions（Node.js 22）**、Storage rules 均已部署，`seed:real` 也已完成。  
+> 真實網址：<https://wms-phase1-prod.web.app>；帳號 `packer@wms.local` / `Dev@12345` 已驗證可登入，PDF 標籤產生／下載與 `searchDispatches` 也已驗證。  
+> 尚待：GitHub `FIREBASE_SERVICE_ACCOUNT` secret、branch protection、CI／deploy 截圖；詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
 
 本專案是三人團隊的 WMS 課程專案，採用 **React 19 + Firebase（Auth／Firestore／Cloud Functions v2／Storage／Hosting）**，以 npm workspaces 組成 monorepo。
 

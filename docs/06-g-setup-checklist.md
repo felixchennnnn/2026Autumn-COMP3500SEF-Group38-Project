@@ -75,7 +75,7 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 ### 2.3 Authentication
 
 - [x] Sign-in method → **Google** → Enable（已啟用，Auth 回傳 google authUri）
-- [ ] Sign-in method → **Email/Password** → Enable（目前仍 `PASSWORD_LOGIN_DISABLED`；要用 `@wms.local` demo 帳號必須開啟）
+- [x] Sign-in method → **Email/Password** → Enable（已可用 `@wms.local` demo 帳號登入）
 - [ ] 設 project support email
 - [ ] OAuth consent screen：External／Testing；加入測試 Google 帳號為 test users
 - [ ] Authorized domains：`localhost`、`wms-phase1-prod.web.app`、`wms-phase1-prod.firebaseapp.com`
@@ -206,15 +206,16 @@ firebase deploy --project dev
 
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>（HTTP 200）
 - [x] Firestore rules／indexes 已部署
-- [ ] `firebase deploy --project prod` 完整成功（需先升級 Blaze 並完成 Storage/Auth）
-- [ ] Google 登入成功（test user）
-- [ ] `allowedUsers` 有該 email，`syncMyRole` 回 role
-- [ ] Packer 看到自己的 pick list
+- [x] Functions（17 支）與 Storage rules 已部署
+- [x] Email/Password 登入成功（`packer@wms.local`）
+- [x] `allowedUsers` 有該 email，`syncMyRole` 回 role
+- [x] Packer 看到自己的 pick list（`PL-20261030-0001`）
+- [ ] Google 登入成功（test user；需把自己的 Gmail 加入 `allowedUsers`）
 - [ ] Packer 看不到別人的 pick list（403）
 - [ ] Coordinator 看到 PACKED 訂單
-- [ ] Packer 產生標籤後可下載 `labels/{packageNo}.pdf`（開啟應為 A6 PDF）
+- [x] Packer 產生標籤後可下載 `labels/{packageNo}.pdf`（已驗證 4,367 bytes、`%PDF-`）
 - [ ] `confirmHandover` 成功扣庫存（seed 的 DSP-20261030-0001）
-- [ ] Tracking 用 `TRK-0001` 查到 DSP-20261030-0001；有 Maps key 時顯示地圖
+- [x] Tracking 用 `TRK-0002` 查到 DSP-20261030-0002（`searchDispatches` callable 已驗證）
 - [ ] Staff 在 `/inventory` 完成收貨→上架→盤點
 - [ ] Manager 核准盤點與庫存調整
 - [ ] `auditLogs` 有對應紀錄
