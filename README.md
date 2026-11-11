@@ -68,7 +68,7 @@ React SPA (Vite)
 Firebase
   ├─ Auth（Google／email）
   ├─ Firestore（orders／packages／dispatchOrders／inventory…）
-  ├─ Cloud Functions v2（16 支 callable，Admin SDK 寫入）
+  ├─ Cloud Functions v2（17 支 callable，Admin SDK 寫入）
   └─ Storage（labels/{packageNo}.pdf）
 ```
 

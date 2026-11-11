@@ -25,7 +25,7 @@
 | 成員 | 負責模組 | 主要交付 | 本階段狀態 |
 | --- | --- | --- | --- |
 | **E** | 登入、使用者與權限、庫存 | 角色與 RBAC、`allowedUsers`、`InventoryPort`、庫存餘額／流水／保留／扣減 | 正式庫存模組與 UI 完成（入庫／上架／盤點審批／調整） |
-| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、16 支 callable、14 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E 完成 |
+| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、17 支 callable、12 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E 完成 |
 | **G** | GitHub、CI、整合、部署 | repo 規範、CI、deploy workflow、Firebase 設定、契約測試 | repo 與 CI／E2E 完成；真實 Firebase／GitHub 設定待本人操作 |
 
 ### 1.1 不在本階段範圍

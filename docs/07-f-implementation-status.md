@@ -31,7 +31,7 @@
 | Playwright 瀏覽器 E2E | `tests/e2e/`、`playwright.config.ts` | ✅ 4 tests |
 | CI／deploy／PR／issue templates | `.github/` | ✅ 含 e2e job |
 
-### 1.2 Callable 清單（16 支）
+### 1.2 Callable 清單（17 支）
 
 | Callable | 角色 | 狀態 |
 | --- | --- | --- |
