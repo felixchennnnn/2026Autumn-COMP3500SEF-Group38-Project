@@ -56,10 +56,10 @@
 npm ci
 npm run build            # functions + web
 
-# Emulator 模式（web/.env: VITE_USE_EMULATOR=true）
+# Emulator 模式（web/.env.emulator；課程 Demo 建議）
 npm run emulators        # terminal 1
 npm run seed             # terminal 2
-npm run dev:web          # terminal 3 -> http://localhost:5173
+npm run dev:web:emulator # terminal 3 -> http://localhost:5173
 
 # 真實 Firebase 模式（web/.env: VITE_USE_EMULATOR=false）
 npm run dev:web          # 直接連 wms-phase1-prod

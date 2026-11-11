@@ -146,7 +146,7 @@ npm run seed
 
 - `web/.env` 的 `VITE_FIREBASE_*` 填真實 project 的 Web app config；`VITE_USE_EMULATOR=true` 則連 emulator，`false` 連真實 Firebase。
 - 目前 `web/.env` 已填 `wms-phase1-prod`（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
-- 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web`（<http://localhost:5173>）。
+- 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web:emulator`（<http://localhost:5173>，讀 `web/.env.emulator`）。
 - 用 `packer@wms.local` / `Dev@12345` 登入；確認 `syncMyRole` 成功。
 - 執行 rules tests：
 

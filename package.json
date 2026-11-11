@@ -21,6 +21,7 @@
     "seed": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx seed/seed.ts",
     "seed:real": "cross-env GCLOUD_PROJECT=wms-phase1-prod ALLOW_REAL_SEED=true tsx seed/seed.ts",
     "dev:web": "npm run dev -w @wms/web",
+    "dev:web:emulator": "npm run dev -w @wms/web -- --mode emulator",
     "dev:web:e2e": "npm run dev -w @wms/web -- --mode e2e --port 5174",
     "deploy:dev": "firebase deploy --project dev",
     "deploy:prod": "firebase deploy --project prod"

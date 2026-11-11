@@ -42,9 +42,9 @@ cd "C:\Users\HUGO\Downloads\WMS-Phase1"
 npm ci
 
 # 三個 terminal 分別執行：
-npm run emulators     # terminal 1；需要 Java 21
-npm run seed          # terminal 2；第一次或要重置資料時
-npm run dev:web       # terminal 3
+npm run emulators        # terminal 1；需要 Java 21
+npm run seed             # terminal 2；第一次或要重置資料時
+npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 ```
 
 ### 2.3 開啟
@@ -55,7 +55,7 @@ npm run dev:web       # terminal 3
 | Firebase Emulator UI | <http://localhost:4000/> | 官方英文介面；看 Auth／Functions／Storage |
 | 資料檢視（我們的 App） | <http://localhost:5173/admin/data> | Manager 專用；Firestore 中英資料檢視 |
 
-> 本機 Demo 請用 `npm run dev:web`；production build 不會自動連 emulator。
+> 本機 Demo 請用 `npm run dev:web:emulator`（Emulator 模式）；`npm run dev:web` 會讀 `web/.env` 連真實 Firebase。
 
 ---
 

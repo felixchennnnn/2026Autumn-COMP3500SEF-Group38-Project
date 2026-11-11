@@ -2,8 +2,9 @@
 
 [![CI](https://github.com/chenheungkuen-beep/wms-phase1/actions/workflows/ci.yml/badge.svg)](https://github.com/chenheungkuen-beep/wms-phase1/actions/workflows/ci.yml)
 
-> **2026-11-11 狀態**：Phase 1 主流程、E 庫存模組、標籤 PDF、Google Maps（需 API key）、API smoke 與 Playwright E2E 均已完成並在本機驗證。  
-> **真實 Firebase 專案已建立：`wms-phase1-prod`**，Firestore rules／indexes 與 Hosting 已部署：<https://wms-phase1-prod.web.app>。Functions／Storage 仍需在 Console 升級 Blaze，Auth provider 需在 Console 啟用；完成後執行 `npm run seed:real`。（詳見 [`docs/06`](./docs/06-g-setup-checklist.md)）
+> **課程 Demo（建議路徑，完全免費）**：使用本機 Firebase Emulator，功能完整、不需要 Blaze。  
+> `npm run emulators` → `npm run seed` → `npm run dev:web:emulator` → <http://localhost:5173>。操作清單見 [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md)。  
+> **真實 Firebase（選配）**：`wms-phase1-prod` 已建立，Firestore rules／indexes 與 Hosting 已部署；Functions／Storage／Auth 需 Blaze 與 Console 設定，詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
 
 本專案是三人團隊的 WMS 課程專案，採用 **React 19 + Firebase（Auth／Firestore／Cloud Functions v2／Storage／Hosting）**，以 npm workspaces 組成 monorepo。
 
@@ -118,9 +119,9 @@ npm ci
 npm run build          # 產生 functions/lib
 
 # 三個 terminal：
-npm run emulators      # Auth／Firestore／Functions／Storage
-npm run seed           # 重置並建立 demo 資料
-npm run dev:web        # http://localhost:5173
+npm run emulators        # Auth／Firestore／Functions／Storage
+npm run seed             # 重置並建立 demo 資料
+npm run dev:web:emulator # http://localhost:5173（讀取 web/.env.emulator）
 ```
 
 | 服務 | URL |
@@ -162,7 +163,8 @@ npm run playwright:install
 npm run seed             # 重置 emulator demo 資料
 npm run seed:real        # 寫入真實 Firestore（需 service account／ADC）
 npm run emulators
-npm run dev:web
+npm run dev:web:emulator # 課程 Demo：Emulator 模式（免費）
+npm run dev:web          # 真實 Firebase 模式（web/.env）
 npm run deploy:dev       # 部署到 wms-phase1-prod（.firebaserc alias）
 npm run deploy:prod
 ```
@@ -236,6 +238,7 @@ CI（`.github/workflows/ci.yml`）：
 | [`docs/08-user-guide.md`](./docs/08-user-guide.md) | 使用者手冊（含 E 庫存作業） |
 | [`docs/09-database-guide.md`](./docs/09-database-guide.md) | Firestore collections／查詢／交易 |
 | [`docs/10-logbook.md`](./docs/10-logbook.md) | E／F／G 開發 Logbook |
+| [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md) | 課程 Demo 操作清單（Emulator 模式） |
 | [`docs/01`](./docs/01-tech-stack.md)–[`docs/04`](./docs/04-f-module-blueprint.md) | 歷史文件（NestJS 版），已加註取代說明 |
 
 ---
