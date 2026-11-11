@@ -62,33 +62,35 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 ### 2.1 建立專案
 
-- [ ] `wms-dev`（團隊開發／Demo）
-- [ ] `wms-prod`（最終提交；可選，但建議有）
+- [x] 已建立 `wms-phase1-prod`（顯示名稱 WMS Prod，Web App `WMS Web`）
 - [ ] 升級 **Blaze**（Cloud Functions／Storage 部署需要）
 - [ ] Billing → Budgets & alerts：設每月 US$10（或課程可接受金額）通知
 
 ### 2.2 Firestore
 
-- [ ] Create database → **Native mode** → region `asia-east1`
-- [ ] 不要選 Datastore mode
-- [ ] 建好後先不要手動改資料；用 seed
+- [x] 已建立 **Native mode** database，region `asia-east1`
+- [x] `firestore.rules` 與 `firestore.indexes.json` 已部署
+- [ ] 建好後先不要手動改資料；用 `npm run seed:real`
 
 ### 2.3 Authentication
 
 - [ ] Sign-in method → **Google** → Enable
+- [ ] Sign-in method → **Email/Password** → Enable（若要使用 `@wms.local` demo 帳號）
 - [ ] 設 project support email
-- [ ] OAuth consent screen：External／Testing；加入四個測試 Google 帳號為 test users
-- [ ] Authorized domains：`localhost`、`wms-dev.web.app`、`wms-dev.firebaseapp.com`（prod 同理）
-- [ ] 記下四個測試帳號的 email；寫入 `allowedUsers`（seed 目前用 `@wms.local` 測試帳號；dev 請改成真實 Google email）
+- [ ] OAuth consent screen：External／Testing；加入測試 Google 帳號為 test users
+- [ ] Authorized domains：`localhost`、`wms-phase1-prod.web.app`、`wms-phase1-prod.firebaseapp.com`
+- [ ] 記下測試帳號的 email；寫入 `allowedUsers`（seed 用 `@wms.local`；真實 Google 登入請改成真實 email）
+- [ ] 在 `web/.env` 設 `VITE_ENABLE_EMAIL_LOGIN=true`（Hosting build 時才會顯示 Email 表單）
 
 > Emulator 對 Google popup 支援有限；本機用 `npm run seed` 建立的 `@wms.local` email/password 帳號。  
 > Dev／Prod 才用真正的 Google 登入。
 
 ### 2.4 Storage
 
-- [ ] Create bucket（預設即可）
+- [ ] 升級 Blaze 後，Console → Storage → **Get Started** 建立 bucket
 - [ ] 確認 `storage.rules` 已部署（見 §3.3）
 - [ ] 標籤 PDF 路徑：`labels/{packageNo}.pdf`
+- [ ] 部署後在 Functions 設定 `LABEL_FONT_PATH`（選填，CJK 字型）
 
 ### 2.5 Cloud Functions
 
@@ -99,9 +101,9 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 ### 2.6 Hosting
 
-- [ ] 建立 Hosting site（預設 `wms-dev.web.app`）
-- [ ] `firebase.json` 的 `hosting.public` 是 `web/dist`
-- [ ] SPA rewrite 已設定
+- [x] Hosting site 已建立並部署：<https://wms-phase1-prod.web.app>
+- [x] `firebase.json` 的 `hosting.public` 是 `web/dist`
+- [x] SPA rewrite 已設定
 
 ### 2.7 Google Maps（P1）
 
@@ -122,8 +124,8 @@ firebase login
 firebase use --add
 ```
 
-- 將 `.firebaserc` 的 `wms-dev`／`wms-prod` 改成真實 project ID。
-- `default` 保持 `demo-wms`，供 emulator 使用。
+- `.firebaserc` 已設定 `default`／`dev`／`prod` → `wms-phase1-prod`，`emulator` → `demo-wms`。
+- Emulator 指令本來就明確帶 `--project demo-wms`，不受影響。
 
 ### 3.2 本機驗證
 
@@ -142,7 +144,8 @@ npm run emulators
 npm run seed
 ```
 
-- `web/.env` 的 `VITE_FIREBASE_*` 填 dev project 的 Web app config；本機 emulator 可用 `demo-wms` 預設值。
+- `web/.env` 的 `VITE_FIREBASE_*` 填真實 project 的 Web app config；`VITE_USE_EMULATOR=true` 則連 emulator，`false` 連真實 Firebase。
+- 目前 `web/.env` 已填 `wms-phase1-prod`（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
 - 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web`（<http://localhost:5173>）。
 - 用 `packer@wms.local` / `Dev@12345` 登入；確認 `syncMyRole` 成功。
 - 執行 rules tests：
@@ -158,13 +161,14 @@ npx firebase emulators:exec --project demo-wms --only auth,firestore,functions,s
 npm run test:e2e
 ```
 
-### 3.3 部署 rules／indexes／storage（dev）
+### 3.3 部署 rules／indexes／storage
 
 ```bash
-firebase deploy --project dev --only firestore:rules,firestore:indexes,storage
+firebase deploy --project prod --only firestore:rules,firestore:indexes,storage
 ```
 
-> 第一次部署前確認 `firestore.rules`／`firestore.indexes.json`／`storage.rules` 在 repo 根目錄。
+> Firestore rules／indexes 已於 2026-11-11 部署到 `wms-phase1-prod`。  
+> Storage 需先在 Console 按 Get Started（Blaze），否則會回 `Firebase Storage has not been set up`。
 
 ### 3.4 Service account（CI 用）
 
@@ -183,7 +187,8 @@ firebase deploy --project dev
 或使用 GitHub Actions → `deploy` workflow → `workflow_dispatch` → 選 `dev`／`prod`。
 
 - Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
-- Functions 部署需要 Blaze；若失敗，先看 budget／quota／IAM。
+- Functions 部署需要 Blaze；目前 `wms-phase1-prod` 尚未升級，會回 `must be on the Blaze (pay-as-you-go) plan`。升級網址：<https://console.firebase.google.com/project/wms-phase1-prod/usage/details>
+- Windows 本機的 `firebase.json` predeploy 已改為 `npm --prefix functions run build`，避免 `spawn npm run build -w @wms\functions ENOENT`。
 - `generateLabel` 使用 `pdfkit`／`bwip-js`；若部署後回 `Cannot find module 'pdfkit'`，在 `functions` 目錄執行 `npm install --omit=dev` 或把兩個套件改為 tsup bundle。
 - 若標籤需顯示中文，設定 Functions 環境變數 `LABEL_FONT_PATH` 指向已打包的 CJK TTF／OTF。
 
@@ -197,8 +202,9 @@ firebase deploy --project dev
 
 ## 4. 部署後驗收
 
-- [ ] `firebase deploy --project dev` 成功
-- [ ] Hosting URL 可開
+- [x] Hosting 已部署：<https://wms-phase1-prod.web.app>（HTTP 200）
+- [x] Firestore rules／indexes 已部署
+- [ ] `firebase deploy --project prod` 完整成功（需先升級 Blaze 並完成 Storage/Auth）
 - [ ] Google 登入成功（test user）
 - [ ] `allowedUsers` 有該 email，`syncMyRole` 回 role
 - [ ] Packer 看到自己的 pick list

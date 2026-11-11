@@ -19,12 +19,15 @@ export const db = getFirestore(app);
 export const functions = getFunctions(app, 'asia-east1');
 export const storage = getStorage(app);
 
-let emulatorsConnected = false;
+/**
+ * Set VITE_USE_EMULATOR=true for local emulator development.
+ * Leave it unset (or false) when pointing at a real Firebase project.
+ */
+const useEmulator = import.meta.env.VITE_USE_EMULATOR === 'true';
 
-if (import.meta.env.DEV && !emulatorsConnected) {
+if (useEmulator) {
   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, 'localhost', 8080);
   connectFunctionsEmulator(functions, 'localhost', 5001);
   connectStorageEmulator(storage, 'localhost', 9199);
-  emulatorsConnected = true;
 }

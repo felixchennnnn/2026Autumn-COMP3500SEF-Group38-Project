@@ -8,14 +8,16 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    // Dedicated E2E port so a real-Firebase dev server on 5173 is not reused.
+    baseURL: 'http://localhost:5174',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'npm run dev:web',
-    url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
+    command: 'npm run dev:web:e2e',
+    url: 'http://localhost:5174',
+    reuseExistingServer: false,
+    env: { VITE_USE_EMULATOR: 'true' },
     timeout: 120_000,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

@@ -6,6 +6,9 @@ import { roleHome } from '../../lib/roles';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { LanguageSwitch } from '../../i18n/LanguageSwitch';
 
+const showEmailLogin =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_EMAIL_LOGIN === 'true';
+
 export function LoginPage() {
   const { user, role, loading, error, signInWithGoogle, signInWithEmail } = useAuth();
   const { t } = useI18n();
@@ -64,7 +67,7 @@ export function LoginPage() {
             {t('login.google')}
           </Button>
 
-          {import.meta.env.DEV && (
+          {showEmailLogin && (
             <>
               <Divider>{t('login.emulatorDivider')}</Divider>
               <Form

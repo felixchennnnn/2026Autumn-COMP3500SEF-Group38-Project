@@ -46,6 +46,7 @@ yarn-error.log*
 .env.*
 !.env.example
 !**/.env.example
+!web/.env.e2e
 *.pem
 *.key
 *.p12

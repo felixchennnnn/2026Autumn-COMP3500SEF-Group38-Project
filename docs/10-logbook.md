@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | **E** | 登入、使用者與權限、庫存 | 角色與 RBAC、`allowedUsers`、`InventoryPort`、庫存餘額／流水／保留／扣減 | 正式庫存模組與 UI 完成（入庫／上架／盤點審批／調整） |
 | **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、17 支 callable、12 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E 完成 |
-| **G** | GitHub、CI、整合、部署 | repo 規範、CI、deploy workflow、Firebase 設定、契約測試 | repo 與 CI／E2E 完成；真實 Firebase／GitHub 設定待本人操作 |
+| **G** | GitHub、CI、整合、部署 | repo 規範、CI、deploy workflow、Firebase 設定、契約測試 | 專案／Hosting／Firestore rules 已部署；Functions／Storage／Auth 待 Blaze |
 
 ### 1.1 不在本階段範圍
 
@@ -49,7 +49,7 @@
 | **M4 派送** | 11/10 | create dispatch、assign carrier／fleet | ✅ | `dispatch.functions.ts` |
 | **M5 交接** | 11/12 | `confirmHandover`＋reservation＋inventory | ✅ | `tests/integration/smoke.ts` |
 | **M6 追蹤** | 11/13 | timeline／search／Maps（需 key） | ✅ | `TrackingPage.tsx`、`TrackingMap.tsx` |
-| **M7 整合** | 11/15 | E2E、demo、README／Logbook、部署 | ✅ 本機完成；真實部署待 G | `tests/e2e/`、本文件 |
+| **M7 整合** | 11/15 | E2E、demo、README／Logbook、部署 | 🟡 本機完成；Hosting／rules 已部署，Functions 待 Blaze | `tests/e2e/`、<https://wms-phase1-prod.web.app> |
 
 > 狀態依 `docs/07-f-implementation-status.md`（2026-10-31）。提交前請重跑測試並更新本表。
 
@@ -620,6 +620,38 @@
   - 補 CI 綠燈／deploy 截圖。
 - **工時**：`[G 補]`
 
+#### 2026-11-11 ｜ 建立真實 Firebase 專案、部署 Firestore rules 與 Hosting
+
+- **目標**：把系統從 emulator 切換到真實 Firebase，先完成不需要 Blaze 的部分。
+- **完成內容**：
+  - 用 Firebase CLI 建立專案 `wms-phase1-prod`（顯示名稱 WMS Prod）與 Web App `WMS Web`。
+  - 建立 `asia-east1` Firestore Native database；部署 `firestore.rules` 與 `firestore.indexes.json`。
+  - 部署 Hosting：<https://wms-phase1-prod.web.app>（HTTP 200）。
+  - `.firebaserc` 的 `default`／`dev`／`prod` 指向 `wms-phase1-prod`；`emulator` 保留 `demo-wms`。
+  - `web/.env` 寫入真實 SDK config；新增 `VITE_USE_EMULATOR` 開關（`true` 連 emulator、`false` 連真 Firebase）。
+  - `LoginPage` 的 Email 表單改由 `VITE_ENABLE_EMAIL_LOGIN` 控制，正式 build 也能顯示。
+  - 新增 `npm run seed:real`（`ALLOW_REAL_SEED=true`）。
+  - 修正 Windows 上 Functions predeploy：`npm --prefix functions run build`。
+- **檔案／證據**：
+  - `.firebaserc`、`firebase.json`、`package.json`、`web/.env.example`
+  - `web/src/lib/firebase.ts`、`web/src/features/auth/LoginPage.tsx`
+  - 專案 Console：<https://console.firebase.google.com/project/wms-phase1-prod/overview>
+  - Hosting：<https://wms-phase1-prod.web.app>
+- **決策／理由**：
+  - 只用一個真實專案（prod）先降低維運複雜度；之後要 dev／prod 分離再加。
+  - 用環境變數切換 emulator／real，避免改程式碼。
+- **問題與解法**：
+  - Firestore API 初次啟用有 propagation delay → 以背景重試建立 database。
+  - Storage 無法用 CLI 初始化 → 需 Console Get Started + Blaze。
+  - Functions 部署被 Blaze 擋下 → 先完成 rules／Hosting，Functions 待升級後再部署。
+  - Windows predeploy 的 workspace 路徑出錯 → 改用 `npm --prefix functions`。
+- **待辦**（需 G 本人於 Console 操作）：
+  - Authentication → 啟用 Google／Email-Password，設定 authorized domains。
+  - 升級 Blaze、設定 budget alert。
+  - Storage Get Started、部署 `functions,storage`。
+  - 產生 service account → GitHub secret；執行 `seed:real`。
+- **工時**：`[G 補]`
+
 ### 6.3 G 的決策紀錄
 
 | # | 決策 | 理由 | 影響 |
@@ -636,11 +668,15 @@
 - [x] rules／indexes 補 E collections。
 - [x] docs/06 更新 E2E 與部署注意事項。
 - [x] 與 E 的 InventoryPort 契約測試（rules＋smoke 已在 CI 內）。
-- [ ] 真實 Firebase 專案與 Blaze（需 G 本人）。
+- [x] 建立真實 Firebase 專案 `wms-phase1-prod`、Web App、Firestore database。
+- [x] `.firebaserc` 真實 project ID。
+- [x] 部署 Firestore rules／indexes。
+- [x] 第一次 Hosting 部署：<https://wms-phase1-prod.web.app>
+- [ ] 升級 Blaze、設定 budget alert（需 G 本人）。
 - [ ] OAuth consent／test users／authorized domains（需 G 本人）。
-- [ ] `.firebaserc` 真實 project ID（需 G 本人）。
+- [ ] Storage Get Started 與 `functions,storage` 部署（需 Blaze）。
 - [ ] `FIREBASE_SERVICE_ACCOUNT` secret（需 G 本人）。
-- [ ] 第一次部署與 Hosting URL（需 G 本人）。
+- [ ] `seed:real` 寫入真實 Firestore（需 service account／ADC）。
 - [ ] Branch protection／collaborators／CODEOWNERS（需 G 本人）。
 - [ ] CI 綠燈與 deploy 截圖（需 G 本人）。
 
@@ -734,7 +770,7 @@
 | Playwright E2E | ✅ | 4 個瀏覽器測試；CI 有 e2e job | 需 `npm run playwright:install` |
 | E 的正式 inventory | ✅ | `FirestoreInventoryPort` 已含 reservations／locations／movements | 維持 `planConsume`／`applyConsume` 契約 |
 | `assertReservation` | ✅ | 交接前驗證 reservation ACTIVE 與明細 | 無 reservation 會回 VALIDATION_ERROR |
-| 真實 Firebase 部署 | ❌ 外部 | 只有 emulator；沒有 Hosting URL | G 依 docs/06 完成（需本人帳號） |
+| 真實 Firebase 部署 | 🟡 部分完成 | 專案／Hosting／Firestore rules 已部署；Functions／Storage／Auth／seed 待 Blaze 與 Console | 依 docs/06 完成剩餘步驟 |
 | Emulator Google 登入 | ❌ | 只能用 email／password | dev／prod 用真 Google |
 | Offline PDA | ❌ out of scope | SRS 2.3.3 未滿足 | 文件標示 Phase 2 |
 | App Check／rate limit／backup | ❌ | 生產安全不足 | Phase 4 |
@@ -750,7 +786,9 @@
 - [ ] 每人至少有一個可指認的 commit／PR；若沒有，於 Logbook 誠實註明分工方式（pair／review／接手）。
 - [x] README 已改為現行 Firebase 版本，移除 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 模板佔位。
 - [ ] `CODEOWNERS` 加上 E／G 真實 GitHub 帳號（目前只有 repo 擁有者 `@chenheungkuen-beep`）。
-- [ ] 更新 `.firebaserc` 真實 project ID（需 G 建立 Firebase 專案）。
+- [x] 更新 `.firebaserc` 真實 project ID（`wms-phase1-prod`）。
+- [x] Hosting 已部署：<https://wms-phase1-prod.web.app>。
+- [ ] Functions／Storage／Auth providers／`seed:real` 仍需 Blaze 與 Console 設定。
 - [x] 重跑 `npm test`（39）、`npm run typecheck`、`npm run build`、`npm run test:rules`（10）、`npm run test:smoke`、`npm run test:e2e`（4），結果已貼於 §8。
 - [ ] 補截圖：登入、揀貨、打包、PDF 標籤下載、建立派送、分配、交接、追蹤＋地圖、庫存作業、盤點審批、Manager 總覽、Data Inspector。
 - [x] 更新 `docs/07` 的狀態與 TODO。

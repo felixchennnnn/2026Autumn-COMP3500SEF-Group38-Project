@@ -55,9 +55,14 @@
 ```bash
 npm ci
 npm run build            # functions + web
+
+# Emulator 模式（web/.env: VITE_USE_EMULATOR=true）
 npm run emulators        # terminal 1
 npm run seed             # terminal 2
 npm run dev:web          # terminal 3 -> http://localhost:5173
+
+# 真實 Firebase 模式（web/.env: VITE_USE_EMULATOR=false）
+npm run dev:web          # 直接連 wms-phase1-prod
 ```
 
 測試帳號（seed，密碼皆 `Dev@12345`）：
@@ -107,17 +112,23 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 
 ### 3.1 G — 真實 Firebase／GitHub
 
-- [ ] 建立 `wms-dev`／`wms-prod` Firebase 專案並升級 Blaze、設定 budget alert。
-- [ ] Google OAuth consent、test users、authorized domains。
-- [ ] `.firebaserc` 的 `wms-dev`／`wms-prod` 改為真實 project ID。
+- [x] 建立真實 Firebase 專案 `wms-phase1-prod` 與 Web App `WMS Web`。
+- [x] 建立 `asia-east1` Firestore Native database，部署 rules／indexes。
+- [x] 設定 `.firebaserc`（`default`／`dev`／`prod` → `wms-phase1-prod`）。
+- [x] 寫入 `web/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
+- [x] 首次 Hosting 部署：<https://wms-phase1-prod.web.app>
+- [ ] 升級 Blaze、設定 budget alert。
+- [ ] Authentication：啟用 Google／Email-Password、OAuth consent、authorized domains。
+- [ ] Storage：Console Get Started 建立 bucket。
+- [ ] `firebase deploy --only functions,storage`（需 Blaze）。
 - [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
-- [ ] 首次 `firebase deploy` 與 Hosting URL。
+- [ ] `npm run seed:real` 寫入真實 Firestore（需 ADC／service account）。
 - [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。
 - [x] README 已改為現行 Firebase 版本，移除 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 佔位。
 - [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。
 - [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
 
-> 這些都需要 Firebase 主控台／GitHub Settings 權限，程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
+> 專案／Hosting／Firestore rules 已完成；Blaze、Auth provider、Storage 與 Functions 部署仍需 Firebase Console 權限。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
 
 ### 3.2 執行期選項
 

@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/chenheungkuen-beep/wms-phase1/actions/workflows/ci.yml/badge.svg)](https://github.com/chenheungkuen-beep/wms-phase1/actions/workflows/ci.yml)
 
-> **2026-11-11 狀態**：Phase 1 主流程、E 庫存模組、標籤 PDF、Google Maps（需 API key）、API smoke 與 Playwright E2E 均已完成並在本機驗證。真實 Firebase／GitHub 部署設定仍需 G 以實際帳號完成，步驟見 [`docs/06`](./docs/06-g-setup-checklist.md)。
+> **2026-11-11 狀態**：Phase 1 主流程、E 庫存模組、標籤 PDF、Google Maps（需 API key）、API smoke 與 Playwright E2E 均已完成並在本機驗證。  
+> **真實 Firebase 專案已建立：`wms-phase1-prod`**，Firestore rules／indexes 與 Hosting 已部署：<https://wms-phase1-prod.web.app>。Functions／Storage 仍需在 Console 升級 Blaze，Auth provider 需在 Console 啟用；完成後執行 `npm run seed:real`。（詳見 [`docs/06`](./docs/06-g-setup-checklist.md)）
 
 本專案是三人團隊的 WMS 課程專案，採用 **React 19 + Firebase（Auth／Firestore／Cloud Functions v2／Storage／Hosting）**，以 npm workspaces 組成 monorepo。
 
@@ -158,10 +159,11 @@ npm run test:rules       # 需 emulator；10 tests
 npm run test:smoke       # 需 emulator＋seed；F＋E＋PDF
 npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 npm run playwright:install
-npm run seed             # 重置 demo 資料
+npm run seed             # 重置 emulator demo 資料
+npm run seed:real        # 寫入真實 Firestore（需 service account／ADC）
 npm run emulators
 npm run dev:web
-npm run deploy:dev       # 需真實 Firebase 專案（見 docs/06）
+npm run deploy:dev       # 部署到 wms-phase1-prod（.firebaserc alias）
 npm run deploy:prod
 ```
 
@@ -170,15 +172,21 @@ npm run deploy:prod
 前端複製 `web/.env.example` 為 `web/.env`：
 
 ```dotenv
+# Emulator：true；真實 Firebase：false
+VITE_USE_EMULATOR=false
+# 真實環境若要在登入頁顯示 Email/Password 表單
+VITE_ENABLE_EMAIL_LOGIN=false
+
 VITE_FIREBASE_API_KEY=
 VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=demo-wms
+VITE_FIREBASE_PROJECT_ID=
 VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 VITE_GOOGLE_MAPS_API_KEY=      # 選填；未設時地圖顯示提示
 ```
 
+目前 `wms-phase1-prod` 的 config 已寫入本機 `web/.env`（該檔被 gitignore）。  
 Functions 選填：`LABEL_FONT_PATH`（CJK TTF／OTF，讓 PDF 標籤顯示中文）。
 
 ---
@@ -201,15 +209,20 @@ CI（`.github/workflows/ci.yml`）：
 
 ## 8. 部署
 
-完整步驟見 [`docs/06-g-setup-checklist.md`](./docs/06-g-setup-checklist.md)。摘要：
+完整步驟見 [`docs/06-g-setup-checklist.md`](./docs/06-g-setup-checklist.md)。目前狀態：
 
-1. 建立 Firebase `wms-dev`／`wms-prod`，升級 Blaze，設 budget alert。
-2. 啟用 Google 登入、OAuth consent、authorized domains。
-3. 更新 `.firebaserc` 真實 project ID。
-4. 產生 service account JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
-5. `firebase deploy --project dev` 或手動觸發 `deploy` workflow。
+- 專案：`wms-phase1-prod`（已建立 Web App 與 asia-east1 Firestore）
+- Hosting：<https://wms-phase1-prod.web.app>（已部署）
+- Firestore rules／indexes：已部署
+- 待完成（需 Console／Blaze）：
+  1. Authentication → 啟用 Google 與 Email/Password provider。
+  2. 升級 Blaze 並設定 budget alert。
+  3. Storage → Get Started 建立 bucket。
+  4. `firebase deploy --only functions,storage --project prod`。
+  5. 用 service account／ADC 執行 `npm run seed:real`。
+  6. 產生 service account JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
 
-> 目前 repo 內只有 emulator 設定；Hosting URL 與正式 OAuth 尚未建立。
+> `web/.env` 已指向 `wms-phase1-prod`；本機 `npm run dev` 也可用真實 Firebase（`VITE_USE_EMULATOR=false`）。
 
 ---
 
@@ -238,7 +251,8 @@ CI（`.github/workflows/ci.yml`）：
 
 ## 11. 已知限制
 
-- 真實 Firebase 部署、OAuth、branch protection、CODEOWNERS 真實帳號仍待 G／組員完成。
+- Firebase 專案／Hosting／Firestore rules 已建立；Functions／Storage 仍需 Blaze，OAuth provider 與真實資料 seed 仍待 Console／service account。
+- Branch protection、CODEOWNERS 真實帳號仍待 G／組員完成。
 - Google Maps 需 `VITE_GOOGLE_MAPS_API_KEY`。
 - PDF 標籤預設字型只有 Latin；中文需 `LABEL_FONT_PATH`。
 - Firestore 沒有 JOIN／full-text search；查詢以精確條件為主。

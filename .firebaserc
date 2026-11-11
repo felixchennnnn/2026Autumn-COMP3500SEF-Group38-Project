@@ -1,7 +1,8 @@
 {
   "projects": {
-    "default": "demo-wms",
-    "dev": "wms-dev",
-    "prod": "wms-prod"
+    "default": "wms-phase1-prod",
+    "dev": "wms-phase1-prod",
+    "prod": "wms-phase1-prod",
+    "emulator": "demo-wms"
   }
 }

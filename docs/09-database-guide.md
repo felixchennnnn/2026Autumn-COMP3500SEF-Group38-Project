@@ -26,8 +26,7 @@
 | 環境 | Project ID | 用途 | 資料持久性 |
 | --- | --- | --- | --- |
 | 本機 Emulator | `demo-wms` | 開發、Demo、測試 | 預設重啟後可能消失；用 `npm run seed` 重建 |
-| 真 Firebase dev | `wms-dev` | 團隊共用 | 永久，需 G 建立 |
-| 真 Firebase prod | `wms-prod` | 最終提交 | 永久，需 G 建立 |
+| 真 Firebase | `wms-phase1-prod` | Demo／最終提交 | 永久；已建立，Firestore rules／indexes 已部署 |
 
 本機不需要 Firebase 帳號；真環境需要 G 的 Firebase Console 設定（見 `docs/06`）。
 
@@ -235,7 +234,8 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 ### 6.1 重建 Demo 資料
 
 ```bash
-npm run seed
+npm run seed        # emulator（demo-wms）
+npm run seed:real   # 真實 wms-phase1-prod；需 GOOGLE_APPLICATION_CREDENTIALS／ADC
 ```
 
 會建立：
@@ -285,7 +285,7 @@ firebase emulators:start --import=./seed-export --export-on-exit=./seed-export -
 
 ### 7.2 真 Firebase Console
 
-- 只建議在 `wms-dev` 做，不要在 `wms-prod` 手改
+- 目前只有 `wms-phase1-prod`；請只在測試資料上手改，不要改正式 demo 資料
 - 改之前先確認相關 document 與 invariants
 - 正式資料更正應走 callable／修正 script，不要直接改 production
 
@@ -293,14 +293,15 @@ firebase emulators:start --import=./seed-export --export-on-exit=./seed-export -
 
 ## 8. 連到真 Firebase 專案
 
-1. G 建立 `wms-dev`／`wms-prod`（見 `docs/06`）
+1. `wms-phase1-prod` 已建立（見 `docs/06`）
 2. 更新 `.firebaserc` 的 project ID
 3. 建立 `web/.env`（從 `web/.env.example`）：
 
 ```dotenv
 VITE_FIREBASE_API_KEY=...
 VITE_FIREBASE_AUTH_DOMAIN=...
-VITE_FIREBASE_PROJECT_ID=wms-dev
+VITE_USE_EMULATOR=false
+VITE_FIREBASE_PROJECT_ID=wms-phase1-prod
 VITE_FIREBASE_STORAGE_BUCKET=...
 VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
