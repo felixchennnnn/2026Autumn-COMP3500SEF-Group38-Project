@@ -652,6 +652,29 @@
   - 產生 service account → GitHub secret；執行 `seed:real`。
 - **工時**：`[G 補]`
 
+#### 2026-11-11 ｜ Blaze 升級後部署 Functions／Storage（Node.js 22）
+
+- **目標**：在 Blaze 啟用後把 17 支 callable 與 Storage rules 部署到 `wms-phase1-prod`。
+- **完成內容**：
+  - 確認 Blaze 已生效；Functions 部署首次因 **Node.js 20 已於 2026-10-30 退役** 失敗。
+  - 將 `firebase.json` runtime、`functions/package.json` engines／tsup target、`.nvmrc`、CI／deploy workflow 全部升級到 **Node.js 22**。
+  - 部署 17 支 Functions（`asia-east1`、`nodejs22`）：auth／pick list／package／label／dispatch／tracking／inventory。
+  - 設定 Artifact Registry cleanup policy（保留 7 天）。
+  - Storage bucket 建立後，`storage.rules` 部署成功。
+  - 修正 `seed:real` 會強制設定 emulator host 的 bug；現在 `ALLOW_REAL_SEED=true` 會正確連真實 Firestore。
+- **檔案／證據**：
+  - `firebase.json`、`functions/package.json`、`.nvmrc`、`.github/workflows/*.yml`、`seed/seed.ts`
+  - `firebase functions:list`：17 支 callable、v2、nodejs22、asia-east1
+  - Storage rules：`released rules storage.rules to firebase.storage`
+- **問題與解法**：
+  - Node 20 退役 → 升級 Node 22；部署成功。
+  - Functions 部署雖成功，但因 cleanup policy 警告回傳 exit 1 → 以 `functions:artifacts:setpolicy` 補上。
+  - `seed:real` 仍設定 `FIRESTORE_EMULATOR_HOST` → 改為只有非 real 模式才設定。
+- **待辦**：
+  - Authentication → Email/Password 仍為 `PASSWORD_LOGIN_DISABLED`，需 Console 啟用。
+  - `npm run seed:real` 需要 service account JSON／ADC。
+- **工時**：`[G 補]`
+
 ### 6.3 G 的決策紀錄
 
 | # | 決策 | 理由 | 影響 |

@@ -7,7 +7,7 @@
 
 ## 0. 本機需求
 
-- Node.js 20 LTS（`.nvmrc` 已設 20；Node 24 可開發，但 Functions runtime 用 20）
+- Node.js 22 LTS（`.nvmrc` 已設 22；Node 24 可開發，但 Functions runtime 用 22）
 - npm 10+
 - **Java 21**（Firestore emulator 需要；Windows 可用 `winget install Microsoft.OpenJDK.21`。JDK 17 已不夠，firebase-tools 15 會拒絕）
 - Firebase CLI（`npm i -g firebase-tools` 或直接用 repo 的 `npx firebase`）
@@ -63,7 +63,7 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 ### 2.1 建立專案
 
 - [x] 已建立 `wms-phase1-prod`（顯示名稱 WMS Prod，Web App `WMS Web`）
-- [ ] 升級 **Blaze**（Cloud Functions／Storage 部署需要）
+- [x] 已升級 **Blaze**（Functions／Storage 已成功部署）
 - [ ] Billing → Budgets & alerts：設每月 US$10（或課程可接受金額）通知
 
 ### 2.2 Firestore
@@ -74,8 +74,8 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 ### 2.3 Authentication
 
-- [ ] Sign-in method → **Google** → Enable
-- [ ] Sign-in method → **Email/Password** → Enable（若要使用 `@wms.local` demo 帳號）
+- [x] Sign-in method → **Google** → Enable（已啟用，Auth 回傳 google authUri）
+- [ ] Sign-in method → **Email/Password** → Enable（目前仍 `PASSWORD_LOGIN_DISABLED`；要用 `@wms.local` demo 帳號必須開啟）
 - [ ] 設 project support email
 - [ ] OAuth consent screen：External／Testing；加入測試 Google 帳號為 test users
 - [ ] Authorized domains：`localhost`、`wms-phase1-prod.web.app`、`wms-phase1-prod.firebaseapp.com`
@@ -87,16 +87,17 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 ### 2.4 Storage
 
-- [ ] 升級 Blaze 後，Console → Storage → **Get Started** 建立 bucket
-- [ ] 確認 `storage.rules` 已部署（見 §3.3）
-- [ ] 標籤 PDF 路徑：`labels/{packageNo}.pdf`
+- [x] Console → Storage → **Get Started** 建立 bucket
+- [x] `storage.rules` 已部署
+- [ ] 標籤 PDF 路徑：`labels/{packageNo}.pdf`（部署後由函式自動建立）
 - [ ] 部署後在 Functions 設定 `LABEL_FONT_PATH`（選填，CJK 字型）
 
 ### 2.5 Cloud Functions
 
-- [ ] 確認 Blaze
-- [ ] Runtime：Node.js 20（`functions/package.json` 已設）
-- [ ] Region：`asia-east1`（functions 內已寫死；若要改，全體一起改）
+- [x] 確認 Blaze
+- [x] Runtime：Node.js 22（`functions/package.json`／`firebase.json` 已設；Node 20 已於 2026-10-30 退役）
+- [x] Region：`asia-east1`（17 支 function 已部署）
+- [x] Artifact Registry cleanup policy：保留 7 天（避免容器映像累積費用）
 - [ ] 不要在 Console 手動改 function 設定；用 `firebase deploy`
 
 ### 2.6 Hosting
@@ -187,7 +188,8 @@ firebase deploy --project dev
 或使用 GitHub Actions → `deploy` workflow → `workflow_dispatch` → 選 `dev`／`prod`。
 
 - Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
-- Functions 部署需要 Blaze；目前 `wms-phase1-prod` 尚未升級，會回 `must be on the Blaze (pay-as-you-go) plan`。升級網址：<https://console.firebase.google.com/project/wms-phase1-prod/usage/details>
+- Functions 已部署：17 支 callable、`asia-east1`、`nodejs22`。Node 20 已於 2026-10-30 退役，若看到 `Runtime Node.js 20 was decommissioned`，請確認 `firebase.json` 為 `nodejs22`。
+- Artifact Registry cleanup policy 已設為保留 7 天；可用 `firebase functions:artifacts:setpolicy` 調整。
 - Windows 本機的 `firebase.json` predeploy 已改為 `npm --prefix functions run build`，避免 `spawn npm run build -w @wms\functions ENOENT`。
 - `generateLabel` 使用 `pdfkit`／`bwip-js`；若部署後回 `Cannot find module 'pdfkit'`，在 `functions` 目錄執行 `npm install --omit=dev` 或把兩個套件改為 tsup bundle。
 - 若標籤需顯示中文，設定 Functions 環境變數 `LABEL_FONT_PATH` 指向已打包的 CJK TTF／OTF。

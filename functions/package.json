@@ -4,10 +4,10 @@
   "private": true,
   "main": "lib/index.js",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format cjs --target node20 --out-dir lib --clean --external firebase-admin --external firebase-functions",
+    "build": "tsup src/index.ts --format cjs --target node22 --out-dir lib --clean --external firebase-admin --external firebase-functions",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

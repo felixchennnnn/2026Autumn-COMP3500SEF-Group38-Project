@@ -117,10 +117,11 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（4 tests）
 - [x] 設定 `.firebaserc`（`default`／`dev`／`prod` → `wms-phase1-prod`）。
 - [x] 寫入 `web/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
 - [x] 首次 Hosting 部署：<https://wms-phase1-prod.web.app>
-- [ ] 升級 Blaze、設定 budget alert。
-- [ ] Authentication：啟用 Google／Email-Password、OAuth consent、authorized domains。
-- [ ] Storage：Console Get Started 建立 bucket。
-- [ ] `firebase deploy --only functions,storage`（需 Blaze）。
+- [x] 升級 Blaze（Functions／Storage 已可部署）。
+- [x] Authentication：Google provider 已啟用。
+- [ ] Authentication：Email/Password provider 仍停用（`PASSWORD_LOGIN_DISABLED`）。
+- [x] Storage：bucket 已建立，`storage.rules` 已部署。
+- [x] `firebase deploy --only functions,storage`：17 支 Functions（nodejs22）＋ Storage rules 成功。
 - [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
 - [ ] `npm run seed:real` 寫入真實 Firestore（需 ADC／service account）。
 - [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。

@@ -4,7 +4,8 @@
 
 > **課程 Demo（建議路徑，完全免費）**：使用本機 Firebase Emulator，功能完整、不需要 Blaze。  
 > `npm run emulators` → `npm run seed` → `npm run dev:web:emulator` → <http://localhost:5173>。操作清單見 [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md)。  
-> **真實 Firebase（選配）**：`wms-phase1-prod` 已建立，Firestore rules／indexes 與 Hosting 已部署；Functions／Storage／Auth 需 Blaze 與 Console 設定，詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
+> **真實 Firebase（選配）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**17 支 Functions（Node.js 22）**、Storage rules 均已部署。  
+> 尚待：Authentication 的 Email/Password provider、`seed:real` 服務帳號；詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
 
 本專案是三人團隊的 WMS 課程專案，採用 **React 19 + Firebase（Auth／Firestore／Cloud Functions v2／Storage／Hosting）**，以 npm workspaces 組成 monorepo。
 
@@ -55,7 +56,7 @@
 | 前端 | React 19、TypeScript、Vite 6、Ant Design 5、TanStack Query 5、React Router 7 |
 | 認證 | Firebase Auth（Google；emulator 用 email／password） |
 | 資料庫 | Cloud Firestore（Native mode） |
-| 後端 | Cloud Functions v2（Callable，`asia-east1`，Node.js 20） |
+| 後端 | Cloud Functions v2（Callable，`asia-east1`，Node.js 22） |
 | 儲存 | Cloud Storage（標籤 PDF） |
 | 部署 | Firebase Hosting＋GitHub Actions |
 | 測試 | Vitest（unit／rules）、API smoke（tsx）、Playwright（E2E） |
@@ -107,7 +108,7 @@ firebase.json / .firebaserc / playwright.config.ts
 
 ### 5.1 需求
 
-- Node.js 20+（建議 20 LTS；本機測試也用過 24）
+- Node.js 22+（`.nvmrc` 設 22；本機測試也用過 24）
 - npm 10+
 - **Java 21**（Firestore emulator 必要）
 - 不需要 Docker、PostgreSQL 或真實 Firebase 專案

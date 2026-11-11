@@ -6,7 +6,7 @@
 | 負責人 | F |
 | 協作對象 | E（登入角色、庫存）、G（Firebase 專案、CI／部署） |
 | 前端 | React 19 + TypeScript + Vite + React Router + TanStack Query + Ant Design 5 |
-| 後端 | Firebase Cloud Functions v2（Node.js 20／22，Blaze） |
+| 後端 | Firebase Cloud Functions v2（Node.js 22，Blaze） |
 | 資料庫 | Cloud Firestore（Native mode） |
 | 認證 | Firebase Authentication（Google provider）＋ custom claims RBAC |
 | 檔案 | Cloud Storage（標籤 PDF） |
@@ -93,7 +93,7 @@ Auth         ├─ orders / fulfillment      └─ labels/{packageNo}.pdf
   },
   "functions": {
     "source": "functions",
-    "runtime": "nodejs20"
+    "runtime": "nodejs22"
   },
   "hosting": {
     "public": "web/dist",
@@ -1589,7 +1589,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - uses: actions/setup-java@v4
         with:

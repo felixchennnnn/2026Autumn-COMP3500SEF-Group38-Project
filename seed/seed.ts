@@ -8,16 +8,19 @@
  * The script refuses to run against a non-emulator Firestore unless
  * ALLOW_REAL_SEED=true, because it deletes the F collections.
  */
+const useRealProject = process.env.ALLOW_REAL_SEED === 'true';
 const hasExplicitEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
-process.env.GCLOUD_PROJECT ??= 'demo-wms';
-process.env.FIRESTORE_EMULATOR_HOST ??= 'localhost:8080';
-process.env.FIREBASE_AUTH_EMULATOR_HOST ??= 'localhost:9099';
+process.env.GCLOUD_PROJECT ??= useRealProject ? 'wms-phase1-prod' : 'demo-wms';
+if (!useRealProject) {
+  process.env.FIRESTORE_EMULATOR_HOST ??= 'localhost:8080';
+  process.env.FIREBASE_AUTH_EMULATOR_HOST ??= 'localhost:9099';
+}
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
-if (!hasExplicitEmulator && process.env.ALLOW_REAL_SEED !== 'true') {
+if (!useRealProject && !hasExplicitEmulator) {
   throw new Error('Refusing to seed a real Firestore. Use the emulator or set ALLOW_REAL_SEED=true.');
 }
 
