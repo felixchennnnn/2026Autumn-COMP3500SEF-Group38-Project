@@ -7,8 +7,10 @@ import {
   Button,
   Card,
   Drawer,
+  Form,
   Input,
   InputNumber,
+  Modal,
   Select,
   Space,
   Table,
@@ -92,6 +94,8 @@ export function PickListPage() {
   const navigate = useNavigate();
   const [actionError, setActionError] = useState<string | null>(null);
   const [active, setActive] = useState<PickListRow | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<PickListRow | null>(null);
+  const [cancelForm] = Form.useForm<{ reason: string }>();
   const [lines, setLines] = useState<Record<string, LineState>>({});
 
   const pickLists = useQuery({
@@ -160,6 +164,23 @@ export function PickListPage() {
     },
   });
 
+  const cancel = useMutation({
+    mutationFn: (input: { pickListNo: string; version: number; reason: string }) =>
+      callFunction<typeof input, { pickListNo: string; status: string }>(
+        'cancelPickList',
+        input,
+      ),
+    onSuccess: () => {
+      setActionError(null);
+      setCancelTarget(null);
+      cancelForm.resetFields();
+      message.success(t('pick.cancel.success'));
+      void queryClient.invalidateQueries({ queryKey: ['pickLists', user?.uid] });
+    },
+    onError: (error) =>
+      setActionError(error instanceof Error ? error.message : t('pick.error.cancel')),
+  });
+
   function submitComplete() {
     if (!active || !items.data) return;
     const payload: Parameters<typeof complete.mutate>[0]['items'] = [];
@@ -206,20 +227,30 @@ export function PickListPage() {
       render: (_, row) => {
         if (row.status === 'ASSIGNED') {
           return (
-            <Button
-              type="primary"
-              loading={start.isPending && start.variables?.pickListNo === row.pickListNo}
-              onClick={() => start.mutate(row)}
-            >
-              {t('pick.action.start')}
-            </Button>
+            <Space>
+              <Button
+                type="primary"
+                loading={start.isPending && start.variables?.pickListNo === row.pickListNo}
+                onClick={() => start.mutate(row)}
+              >
+                {t('pick.action.start')}
+              </Button>
+              <Button danger onClick={() => setCancelTarget(row)}>
+                {t('pick.action.cancel')}
+              </Button>
+            </Space>
           );
         }
         if (row.status === 'IN_PROGRESS') {
           return (
-            <Button type="primary" onClick={() => setActive(row)}>
-              {t('pick.action.complete')}
-            </Button>
+            <Space>
+              <Button type="primary" onClick={() => setActive(row)}>
+                {t('pick.action.complete')}
+              </Button>
+              <Button danger onClick={() => setCancelTarget(row)}>
+                {t('pick.action.cancel')}
+              </Button>
+            </Space>
           );
         }
         if (row.status === 'COMPLETED') {
@@ -419,6 +450,41 @@ export function PickListPage() {
           />
         </Space>
       </Drawer>
+
+      <Modal
+        title={`${t('pick.action.cancel')} · ${cancelTarget?.pickListNo ?? ''}`}
+        open={Boolean(cancelTarget)}
+        onCancel={() => {
+          setCancelTarget(null);
+          cancelForm.resetFields();
+        }}
+        onOk={() => cancelForm.submit()}
+        okText={t('pick.action.cancel')}
+        cancelText={t('common.cancel')}
+        confirmLoading={cancel.isPending}
+        okButtonProps={{ danger: true }}
+      >
+        <Form
+          form={cancelForm}
+          layout="vertical"
+          onFinish={(values) => {
+            if (!cancelTarget) return;
+            cancel.mutate({
+              pickListNo: cancelTarget.pickListNo,
+              version: cancelTarget.version,
+              reason: values.reason.trim(),
+            });
+          }}
+        >
+          <Form.Item
+            name="reason"
+            label={t('pick.cancel.reason')}
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea rows={3} maxLength={500} showCount />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Space>
   );
 }

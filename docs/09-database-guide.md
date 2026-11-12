@@ -96,13 +96,18 @@ uniqueKeys/{key}
 counters/{name}
 auditLogs/{autoId}
 
+skus/{skuId}                          # 主檔：name / barcode / uom / reorderPoint / active
+locations/{locationCode}              # 主檔：zone / aisle / capacity / active
+
 inventory/{skuId}                     # E：onHand / reserved / available
 inventoryLocations/{skuId}__{loc}     # E：實體庫位數量
-reservations/{orderNo}                # E：ACTIVE → CONSUMED
+reservations/{orderNo}                # E：ACTIVE → CONSUMED／RELEASED
 inboundReceipts/{receiptNo}           # E：收貨單
 cycleCounts/{countId}                 # E：盤點單
 stockAdjustments/{adjustmentId}       # E：庫存調整（冪等）
-stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / DISPATCH / ADJUSTMENT
+stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / RESERVATION /
+                                      #    RESERVATION_RELEASE / DISPATCH / RETURN / ADJUSTMENT
+returns/{dispatchNo}                  # 全單退貨（deterministic）
 ```
 
 ### 3.2 常用欄位
@@ -118,6 +123,8 @@ stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / DISPATCH / ADJU
 | `dispatchOrders` | `orderNo`、`status`、`carrierId`、`fleetId`、`pickupAt`、`trackingNo`、`version` |
 | `cargoHandovers` | `receiverName`、`handoverAt`、`hasDiscrepancy`、`discrepancyNote` |
 | `trackingEvents` | `status`、`location`、`lat`、`lng`、`occurredAt`、`source`、`externalEventId` |
+| `skus` | `skuId`、`name`、`barcode`、`uom`、`reorderPoint`、`active`、`version` |
+| `locations` | `locationCode`、`zone`、`aisle`、`capacity`、`active`、`version` |
 | `inventory` | `onHand`、`reserved`、`available` |
 | `inventoryLocations` | `skuId`、`locationCode`、`qty` |
 | `reservations` | `orderNo`、`status`（ACTIVE／CONSUMED／RELEASED）、`items[{ skuId, qty }]` |
@@ -125,6 +132,7 @@ stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / DISPATCH / ADJU
 | `cycleCounts` | `countId`、`skuId`、`locationCode`、`systemQty`、`countedQty`、`difference`、`status`、`version` |
 | `stockAdjustments` | `adjustmentId`、`skuId`、`qtyDelta`、`reason`、`locationCode`、`beforeOnHand`、`afterOnHand` |
 | `stockMovements` | `skuId`、`type`、`qty`、`reason`、`refType`、`refId`、`before`、`after` |
+| `returns` | `returnNo`（= dispatchNo）、`dispatchNo`、`orderNo`、`locationCode`、`items`、`reason`、`returnedBy`、`returnedAt` |
 | `auditLogs` | `action`、`entityType`、`entityId`、`actorRole`、`createdAt` |
 
 > 完整 schema 與交易設計見 `docs/05-f-firebase-blueprint.md` §3–§5。
@@ -201,20 +209,27 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 | `syncMyRole` | Google 登入後設定 role claim |
 | `startPickList` | 開始揀貨 |
 | `completePickList` | 完成揀貨（短揀） |
+| `cancelPickList` | 取消 ASSIGNED／IN_PROGRESS 揀貨單 |
 | `createPackage` | 建立包裝 |
 | `addPackageItems` | 加入品項 |
 | `sealPackage` | 封箱 |
+| `voidPackage` | 作廢包裝、釋放數量、刪標籤 |
 | `generateLabel` | 產生 A6 PDF（Code128＋QR）並上傳 Storage |
 | `createDispatch` | 建立派送單（Idempotency-Key） |
 | `assignCarrierFleet` | 分配承運商／車隊 |
+| `cancelDispatch` | 交接前取消派送、釋放 package lock |
 | `confirmHandover` | 確認交接（reservation 驗證＋扣庫存） |
 | `searchDispatches` | 精確搜尋派送單 |
 | `addTrackingEvent` | 手動新增追蹤事件（時間／狀態／座標驗證） |
-| `receiveInbound` | 收貨（receiptNo 冪等） |
-| `putAway` | 上架到庫位 |
+| `createReturn` | 全單退貨、回補庫存 |
+| `receiveInbound` | 收貨（receiptNo 冪等、主檔驗證） |
+| `putAway` | 上架到庫位（主檔驗證） |
 | `submitCycleCount` | 送出盤點（PENDING） |
-| `approveCycleCount` | Manager 核准／駁回盤點 |
+| `approveCycleCount` | Manager 核准／駁回盤點（阻擋 available < 0） |
 | `adjustStock` | Manager 正負庫存調整（adjustmentId 冪等） |
+| `upsertSku`／`upsertLocation` | Manager 主檔建立／更新 |
+| `reserveOrder`／`releaseReservation` | 保留建立／釋放 |
+| `reconcileInventory` | 庫存對帳；可套用 reserved／available 修正 |
 
 ### 5.3 為什麼不能直接寫
 
@@ -241,7 +256,9 @@ npm run seed:real   # 真實 wms-phase1-prod；需 GOOGLE_APPLICATION_CREDENTIAL
 會建立：
 
 - 4 個測試帳號（Packer／Coordinator／Manager／Staff）
-- 5 張訂單（ALLOCATED／PICKED／PACKED／READY_TO_DISPATCH／DISPATCHED）
+- 6 張訂單（ALLOCATED／PICKED／PACKED／READY_TO_DISPATCH／DISPATCHED／ALLOCATED）
+- 2 張揀貨單（`PL-20261030-0001`、`PL-20261030-0002`）
+- 3 個 SKU／7 個庫位主檔（含 `RECEIVING`／`RETURNS`）
 - 5 個 package、2 張派送單
 - carriers／fleets／inventory（含庫位）／reservations／tracking events（含座標）
 - 示範收貨單 `INB-20261030-0001`、待審批盤點 `CC-20261030-0001`

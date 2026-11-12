@@ -13,6 +13,7 @@ import { appError } from '../../shared/app-error';
 import { mapDomainErrors } from '../../shared/map-domain-errors';
 import { requireRoleWithIdentity } from '../../shared/roles';
 import { auditData } from '../../shared/audit';
+import { requireActiveLocation, requireActiveSku } from '../../shared/master-data';
 import { DomainError } from '../../core/domain-error';
 
 const STAFF_ROLES = ['WAREHOUSE_STAFF', 'WAREHOUSE_MANAGER'] as const;
@@ -58,7 +59,9 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
         };
       }
 
+      await requireActiveSku(tx, input.skuId);
       const locationCode = input.locationCode ?? 'RECEIVING';
+      await requireActiveLocation(tx, locationCode);
       const inventoryRef = db.doc(`inventory/${input.skuId}`);
       const inventorySnap = await tx.get(inventoryRef);
       const onHand = inventorySnap.exists ? Number(inventorySnap.get('onHand') ?? 0) : 0;
@@ -179,6 +182,9 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
         });
       }
 
+      await requireActiveSku(tx, input.skuId);
+      await requireActiveLocation(tx, input.toLocationCode);
+
       const fromLocation = String(receiptSnap.get('locationCode') ?? 'RECEIVING');
       if (fromLocation === input.toLocationCode) {
         throw new DomainError('VALIDATION_ERROR', {
@@ -284,6 +290,9 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
       if (countSnap.exists) {
         throw new DomainError('IDEMPOTENCY_KEY_REUSED', { countId: input.countId });
       }
+
+      await requireActiveSku(tx, input.skuId);
+      if (input.locationCode) await requireActiveLocation(tx, input.locationCode);
 
       const inventoryRef = db.doc(`inventory/${input.skuId}`);
       const inventorySnap = await tx.get(inventoryRef);
@@ -397,11 +406,13 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
       if (input.approve) {
         if (count.difference !== 0) {
           const afterOnHand = onHand + count.difference;
-          if (afterOnHand < 0) {
+          if (afterOnHand < 0 || afterOnHand < reserved) {
             throw new DomainError('INSUFFICIENT_AVAILABLE_STOCK', {
               skuId: count.skuId,
               onHand,
+              reserved,
               difference: count.difference,
+              reason: afterOnHand < 0 ? 'ON_HAND_NEGATIVE' : 'AVAILABLE_NEGATIVE',
             });
           }
           tx.update(inventoryRef, {
@@ -510,17 +521,22 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
         return { data: adjustmentSnap.get('response') };
       }
 
+      await requireActiveSku(tx, input.skuId);
+      if (input.locationCode) await requireActiveLocation(tx, input.locationCode);
+
       const inventoryRef = db.doc(`inventory/${input.skuId}`);
       const inventorySnap = await tx.get(inventoryRef);
       if (!inventorySnap.exists) throw new DomainError('NOT_FOUND', { skuId: input.skuId });
       const onHand = Number(inventorySnap.get('onHand') ?? 0);
       const reserved = Number(inventorySnap.get('reserved') ?? 0);
       const afterOnHand = onHand + input.qtyDelta;
-      if (afterOnHand < 0) {
+      if (afterOnHand < 0 || afterOnHand < reserved) {
         throw new DomainError('INSUFFICIENT_AVAILABLE_STOCK', {
           skuId: input.skuId,
           onHand,
+          reserved,
           qtyDelta: input.qtyDelta,
+          reason: afterOnHand < 0 ? 'ON_HAND_NEGATIVE' : 'AVAILABLE_NEGATIVE',
         });
       }
 

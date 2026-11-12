@@ -14,6 +14,8 @@ import { DispatchCreatePage } from '../features/dispatch/DispatchCreatePage';
 import { DispatchDetailPage } from '../features/dispatch/DispatchDetailPage';
 import { TrackingPage } from '../features/tracking/TrackingPage';
 import { InventoryPage } from '../features/inventory/InventoryPage';
+import { MasterDataPage } from '../features/masterdata/MasterDataPage';
+import { LabelViewerPage } from '../features/labels/LabelViewerPage';
 import { DataInspectorPage } from '../features/admin/DataInspectorPage';
 import { roleHome } from '../lib/roles';
 
@@ -119,6 +121,22 @@ export function App() {
           element={
             <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
               <ManagerOverviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manager/master-data"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
+              <MasterDataPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manager/labels"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
+              <LabelViewerPage />
             </ProtectedRoute>
           }
         />

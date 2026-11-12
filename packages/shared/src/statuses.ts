@@ -7,6 +7,7 @@ export const ORDER_STATUSES = [
   'READY_TO_DISPATCH',
   'DISPATCHED',
   'DELIVERED',
+  'RETURNED',
   'CANCELLED',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -59,7 +60,10 @@ export type CycleCountStatus = (typeof CYCLE_COUNT_STATUSES)[number];
 export const INVENTORY_MOVEMENT_TYPES = [
   'INBOUND',
   'PUT_AWAY',
+  'RESERVATION',
+  'RESERVATION_RELEASE',
   'DISPATCH',
+  'RETURN',
   'ADJUSTMENT',
 ] as const;
 export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
@@ -77,12 +81,16 @@ export type StockAdjustmentReason = (typeof STOCK_ADJUSTMENT_REASONS)[number];
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   CREATED: ['ALLOCATED', 'CANCELLED'],
   ALLOCATED: ['PICKING', 'CANCELLED'],
-  PICKING: ['PICKED'],
+  // PICKING -> ALLOCATED is the compensation path when a pick list is cancelled.
+  PICKING: ['PICKED', 'ALLOCATED'],
   PICKED: ['PACKED'],
-  PACKED: ['READY_TO_DISPATCH'],
-  READY_TO_DISPATCH: ['DISPATCHED'],
-  DISPATCHED: ['DELIVERED'],
-  DELIVERED: [],
+  // PACKED -> PICKED is the compensation path when a package is voided.
+  PACKED: ['READY_TO_DISPATCH', 'PICKED'],
+  // READY_TO_DISPATCH -> PACKED is the compensation path when a dispatch is cancelled.
+  READY_TO_DISPATCH: ['DISPATCHED', 'PACKED'],
+  DISPATCHED: ['DELIVERED', 'RETURNED'],
+  DELIVERED: ['RETURNED'],
+  RETURNED: [],
   CANCELLED: [],
 };
 
@@ -100,7 +108,8 @@ export const PACKAGE_TRANSITIONS: Readonly<
 > = {
   OPEN: ['PACKED', 'VOID'],
   PACKED: ['LABELED', 'VOID'],
-  LABELED: [],
+  // Allowed only when no active dispatch lock exists.
+  LABELED: ['VOID'],
   VOID: [],
 };
 
@@ -109,10 +118,10 @@ export const DISPATCH_TRANSITIONS: Readonly<
 > = {
   CREATED: ['ASSIGNED', 'CANCELLED'],
   ASSIGNED: ['ASSIGNED', 'HANDED_OVER', 'CANCELLED'],
-  HANDED_OVER: ['IN_TRANSIT'],
-  IN_TRANSIT: ['DELIVERED', 'EXCEPTION'],
+  HANDED_OVER: ['IN_TRANSIT', 'RETURNED'],
+  IN_TRANSIT: ['DELIVERED', 'EXCEPTION', 'RETURNED'],
   EXCEPTION: ['IN_TRANSIT', 'DELIVERED', 'RETURNED'],
-  DELIVERED: [],
+  DELIVERED: ['RETURNED'],
   CANCELLED: [],
   RETURNED: [],
 };

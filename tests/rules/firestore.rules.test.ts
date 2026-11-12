@@ -75,6 +75,33 @@ beforeEach(async () => {
       status: 'ACTIVE',
       items: [{ skuId: 'SKU-001', qty: 5 }],
     });
+    await setDoc(doc(db, 'packages/PKG-1'), {
+      packageNo: 'PKG-1',
+      orderNo: 'ORD-1',
+      status: 'LABELED',
+    });
+    await setDoc(doc(db, 'dispatchOrders/DSP-1/trackingEvents/EV-1'), {
+      status: 'IN_TRANSIT',
+      source: 'SEED',
+    });
+    await setDoc(doc(db, 'skus/SKU-001'), {
+      skuId: 'SKU-001',
+      name: 'Item One',
+      active: true,
+      version: 1,
+    });
+    await setDoc(doc(db, 'locations/RECEIVING'), {
+      locationCode: 'RECEIVING',
+      zone: 'DOCK',
+      active: true,
+      version: 1,
+    });
+    await setDoc(doc(db, 'returns/DSP-1'), {
+      returnNo: 'DSP-1',
+      dispatchNo: 'DSP-1',
+      orderNo: 'ORD-1',
+      reason: 'test',
+    });
   });
 });
 
@@ -143,5 +170,42 @@ describe('firestore.rules', () => {
     await assertFails(
       setDoc(doc(db, 'inventory/SKU-001'), { skuId: 'SKU-001', onHand: 999 }),
     );
+  });
+
+  it('Staff can read dispatch details and tracking events', async () => {
+    const db = env.authenticatedContext('staff-1', {
+      role: 'WAREHOUSE_STAFF',
+    }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'dispatchOrders/DSP-1')));
+    await assertSucceeds(getDoc(doc(db, 'dispatchOrders/DSP-1/trackingEvents/EV-1')));
+    await assertSucceeds(getDoc(doc(db, 'packages/PKG-1')));
+  });
+
+  it('Packer can read a dispatch before handover', async () => {
+    const db = env.authenticatedContext('packer-1', { role: 'PACKER' }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'dispatchOrders/DSP-1')));
+    await assertSucceeds(getDoc(doc(db, 'dispatchOrders/DSP-1/trackingEvents/EV-1')));
+  });
+
+  it('Staff can read master data but cannot write it', async () => {
+    const db = env.authenticatedContext('staff-1', {
+      role: 'WAREHOUSE_STAFF',
+    }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'skus/SKU-001')));
+    await assertSucceeds(getDoc(doc(db, 'locations/RECEIVING')));
+    await assertFails(
+      setDoc(doc(db, 'skus/SKU-001'), { skuId: 'SKU-001', name: 'Hacked' }),
+    );
+  });
+
+  it('Manager can read returns, Staff cannot', async () => {
+    const managerDb = env.authenticatedContext('manager-1', {
+      role: 'WAREHOUSE_MANAGER',
+    }).firestore();
+    await assertSucceeds(getDoc(doc(managerDb, 'returns/DSP-1')));
+    const staffDb = env.authenticatedContext('staff-1', {
+      role: 'WAREHOUSE_STAFF',
+    }).firestore();
+    await assertFails(getDoc(doc(staffDb, 'returns/DSP-1')));
   });
 });

@@ -32,6 +32,8 @@ export function AppLayout() {
     if (role === 'WAREHOUSE_MANAGER') {
       base.push(
         { key: '/manager/overview', label: t('nav.overview') },
+        { key: '/manager/master-data', label: t('nav.masterData') },
+        { key: '/manager/labels', label: t('nav.labels') },
         { key: '/admin/data', label: t('nav.dataInspector') },
       );
     }

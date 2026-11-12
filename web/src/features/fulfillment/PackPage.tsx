@@ -182,6 +182,8 @@ export function PackPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm] = Form.useForm<{ note?: string }>();
   const [addTarget, setAddTarget] = useState<PackageRow | null>(null);
+  const [voidTarget, setVoidTarget] = useState<PackageRow | null>(null);
+  const [voidForm] = Form.useForm<{ reason: string }>();
   const [addQty, setAddQty] = useState<Record<string, number>>({});
   const [labelResult, setLabelResult] = useState<LabelResult | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -254,6 +256,20 @@ export function PackPage() {
     },
     onError: (error) =>
       setActionError(error instanceof Error ? error.message : t('pack.error.seal')),
+  });
+
+  const voidPackage = useMutation({
+    mutationFn: (input: { packageNo: string; version: number; reason: string }) =>
+      callFunction<typeof input, { packageNo: string; status: string }>('voidPackage', input),
+    onSuccess: () => {
+      setActionError(null);
+      setVoidTarget(null);
+      voidForm.resetFields();
+      message.success(t('pack.void.success'));
+      invalidateAll();
+    },
+    onError: (error) =>
+      setActionError(error instanceof Error ? error.message : t('pack.error.void')),
   });
 
   const generateLabel = useMutation({
@@ -363,7 +379,7 @@ export function PackPage() {
     {
       title: t('common.actions'),
       key: 'actions',
-      width: 280,
+      width: 380,
       render: (_, pkg) => (
         <Space wrap>
           {pkg.status === 'OPEN' && (
@@ -401,6 +417,11 @@ export function PackPage() {
                 {t('pack.action.print')}
               </Button>
             </>
+          )}
+          {(pkg.status === 'OPEN' || pkg.status === 'PACKED' || pkg.status === 'LABELED') && (
+            <Button size="small" danger onClick={() => setVoidTarget(pkg)}>
+              {t('pack.action.void')}
+            </Button>
           )}
         </Space>
       ),
@@ -609,6 +630,42 @@ export function PackPage() {
             <Alert type="info" showIcon message={t('pack.label.printHint')} />
           </Space>
         )}
+      </Modal>
+
+      <Modal
+        title={`${t('pack.action.void')} · ${voidTarget?.packageNo ?? ''}`}
+        open={Boolean(voidTarget)}
+        onCancel={() => {
+          setVoidTarget(null);
+          voidForm.resetFields();
+        }}
+        onOk={() => voidForm.submit()}
+        okText={t('pack.action.void')}
+        cancelText={t('common.cancel')}
+        confirmLoading={voidPackage.isPending}
+        okButtonProps={{ danger: true }}
+      >
+        <Typography.Paragraph type="secondary">{t('pack.void.hint')}</Typography.Paragraph>
+        <Form
+          form={voidForm}
+          layout="vertical"
+          onFinish={(values) => {
+            if (!voidTarget) return;
+            voidPackage.mutate({
+              packageNo: voidTarget.packageNo,
+              version: voidTarget.version,
+              reason: values.reason.trim(),
+            });
+          }}
+        >
+          <Form.Item
+            name="reason"
+            label={t('pack.void.reason')}
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea rows={3} maxLength={500} showCount />
+          </Form.Item>
+        </Form>
       </Modal>
     </Space>
   );

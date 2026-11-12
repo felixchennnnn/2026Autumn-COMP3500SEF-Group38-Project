@@ -1,10 +1,11 @@
 import { onCall } from 'firebase-functions/v2/https';
-import type { DocumentSnapshot } from 'firebase-admin/firestore';
+import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import {
   addPackageItemsInput,
   createPackageInput,
   generateLabelInput,
   sealPackageInput,
+  voidPackageInput,
   type OrderStatus,
   type PackageStatus,
 } from '../../shared/domain';
@@ -16,6 +17,7 @@ import { assertVersion } from '../../shared/version';
 import { auditData } from '../../shared/audit';
 import { DomainError } from '../../core/domain-error';
 import { assertPackageTransition } from '../../core/package-state';
+import { assertOrderTransition } from '../../core/order-state';
 import { assertPackQty } from '../../core/validators';
 import { storageBucket } from '../../shared/storage';
 import { renderLabelPdf } from './label-pdf';
@@ -428,5 +430,158 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
         },
       };
     });
+  });
+});
+
+/** Exception flow: void an OPEN/PACKED/LABELED package that is not in an active dispatch. */
+export const voidPackage = onCall({ region: 'asia-east1' }, async (request) => {
+  const uid = requireRole(request, 'PACKER');
+  const parsed = voidPackageInput.safeParse(request.data);
+  if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
+  const input = parsed.data;
+
+  return mapDomainErrors(async () => {
+    const result = await db.runTransaction(async (tx) => {
+      const packageRef = db.doc(`packages/${input.packageNo}`);
+      const packageSnap = await tx.get(packageRef);
+      if (!packageSnap.exists) {
+        throw new DomainError('NOT_FOUND', { packageNo: input.packageNo });
+      }
+      const pkg = packageSnap.data() as {
+        orderNo: string;
+        status: PackageStatus;
+        version: number;
+      };
+      assertVersion(pkg.version, input.version);
+      assertPackageTransition(pkg.status, 'VOID');
+
+      const lockSnap = await tx.get(db.doc(`packageDispatchLocks/${input.packageNo}`));
+      if (lockSnap.exists && lockSnap.get('active') === true) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'PACKAGE_IN_ACTIVE_DISPATCH',
+          packageNo: input.packageNo,
+          dispatchNo: lockSnap.get('dispatchNo'),
+        });
+      }
+
+      const packageItemsSnap = await tx.get(packageRef.collection('items'));
+      const packageItems = packageItemsSnap.docs.map((doc) => ({
+        orderItemId: doc.id,
+        qty: Number(doc.get('qty') ?? 0),
+      }));
+
+      const orderRef = db.doc(`orders/${pkg.orderNo}`);
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: pkg.orderNo });
+      const order = orderSnap.data() as { status: OrderStatus };
+
+      const packedStatus = pkg.status === 'PACKED' || pkg.status === 'LABELED';
+      const orderItemUpdates: {
+        ref: DocumentReference;
+        packagedQty: number;
+        packedQty: number;
+      }[] = [];
+
+      for (const item of packageItems) {
+        const itemRef = orderRef.collection('items').doc(item.orderItemId);
+        const itemSnap = await tx.get(itemRef);
+        if (!itemSnap.exists) {
+          throw new DomainError('NOT_FOUND', { orderItemId: item.orderItemId });
+        }
+        const packagedQty = Number(itemSnap.get('packagedQty') ?? 0) - item.qty;
+        const packedQty = Number(itemSnap.get('packedQty') ?? 0) - (packedStatus ? item.qty : 0);
+        if (packagedQty < 0 || packedQty < 0) {
+          throw new DomainError('INVALID_STATE', {
+            reason: 'PACKAGE_QTY_UNDERFLOW',
+            orderItemId: item.orderItemId,
+            packagedQty,
+            packedQty,
+          });
+        }
+        orderItemUpdates.push({ ref: itemRef, packagedQty, packedQty });
+      }
+
+      let nextOrderStatus: OrderStatus = order.status;
+      if (packageItems.length > 0) {
+        if (order.status === 'PACKED') {
+          assertOrderTransition(order.status, 'PICKED');
+          nextOrderStatus = 'PICKED';
+        } else if (order.status !== 'PICKED') {
+          throw new DomainError('INVALID_STATE', { currentStatus: order.status });
+        }
+      }
+
+      let pdfPath: string | null = null;
+      const labelRef = db.doc(`labels/${input.packageNo}`);
+      const labelSnap = await tx.get(labelRef);
+      if (labelSnap.exists) {
+        pdfPath = (labelSnap.get('pdfPath') as string | null) ?? null;
+        tx.delete(labelRef);
+      }
+
+      for (const update of orderItemUpdates) {
+        tx.update(update.ref, {
+          packagedQty: update.packagedQty,
+          packedQty: update.packedQty,
+        });
+      }
+
+      const nextVersion = input.version + 1;
+      tx.update(packageRef, {
+        status: 'VOID',
+        voidReason: input.reason.trim(),
+        voidedAt: FieldValue.serverTimestamp(),
+        voidedBy: uid,
+        version: nextVersion,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      if (nextOrderStatus !== order.status) {
+        tx.update(orderRef, {
+          status: nextOrderStatus,
+          version: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      tx.create(
+        db.collection('auditLogs').doc(),
+        auditData({
+          actorUid: uid,
+          actorRole: 'PACKER',
+          action: 'PACKAGE_VOIDED',
+          entityType: 'package',
+          entityId: input.packageNo,
+          before: { status: pkg.status, version: input.version },
+          after: {
+            status: 'VOID',
+            version: nextVersion,
+            reason: input.reason.trim(),
+            orderStatus: nextOrderStatus,
+          },
+          requestId: request.rawRequest?.headers?.['x-request-id'] as string | undefined,
+        }),
+      );
+
+      return {
+        data: {
+          packageNo: input.packageNo,
+          status: 'VOID' as const,
+          orderStatus: nextOrderStatus,
+          version: nextVersion,
+        },
+        pdfPath,
+      };
+    });
+
+    if (result.pdfPath) {
+      try {
+        const file = storageBucket().file(result.pdfPath);
+        const [exists] = await file.exists();
+        if (exists) await file.delete();
+      } catch (error) {
+        console.error('voidPackage: failed to delete label PDF', error);
+      }
+    }
+
+    return { data: result.data };
   });
 });

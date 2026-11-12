@@ -1,7 +1,7 @@
 # 11 — 課程 Demo 操作清單（本機 Firebase Emulator）
 
 > 模式：本機 Emulator（完全免費，不需要 Blaze／信用卡）。  
-> 功能：登入、揀貨、打包、PDF 標籤、派送、交接、追蹤、庫存收貨／上架／盤點／調整。  
+> 功能：登入、揀貨、打包、PDF 標籤、派送、交接、追蹤、庫存收貨／上架／盤點／調整、SKU／庫位主檔、reservation 建立／釋放／對帳、取消／作廢／退貨。  
 > 適用：課堂展示、錄影、組員驗收。
 
 ---
@@ -34,7 +34,7 @@ npm run dev:web:emulator
 
 - [ ] `5173` 可開
 - [ ] Emulator UI 的 Auth 有四個帳號
-- [ ] Firestore 有 `orders`／`pickLists`／`packages`／`inventory`
+- [ ] Firestore 有 `orders`／`pickLists`／`packages`／`inventory`／`skus`／`locations`
 
 > 若畫面怪怪的：`Ctrl + F5`，或再跑一次 `npm run seed`。
 
@@ -121,6 +121,17 @@ npm run dev:web:emulator
 
 **講點**：盤點只建立 PENDING，Manager 核准才動庫存；收貨與調整都有冪等單號。
 
+### ⑦ Manager：主檔／保留／例外（可選，2 分鐘）
+
+1. **主檔管理**：新增 `SKU-DEMO`、`LOC-DEMO`，或編輯既有 SKU 的 barcode／安全庫存。
+2. **庫存作業 → 保留作業**：選 `ORD-20261030-0006` → **建立保留**（SKU-003 保留 2）；再按 **釋放保留**。
+3. **派送單列表**：用狀態／車隊／建立日期篩選，按 **載入更多** 或 **清除篩選**。
+4. **標籤檢視**：搜尋 `PKG-20261030-0001`，看重印次數與列印時間；若有 PDF 可按 **開啟 PDF**。
+5. **派送單** → `DSP-20261030-0001` → **取消派送單**（填原因）；訂單 `ORD-20261030-0004` 回到 `PACKED`。
+6. 對 `ORD-20261030-0003` 的 `PKG-20261030-0001` 按 **作廢包裝**（Packer 角色），或對已交接的派送單按 **建立退貨**（Manager）。
+
+**講點**：例外流程都是補償交易，會同步更新訂單狀態、package lock、庫存與 audit log。
+
 ---
 
 ## 3. 如果時間不夠（3 分鐘版）
@@ -144,8 +155,9 @@ npm run seed
 Seed 會重建：
 
 - 4 個測試帳號
-- 5 張訂單（ALLOCATED／PICKED／PACKED／READY_TO_DISPATCH／DISPATCHED）
-- 5 個 package、2 張派送單
+- 6 張訂單（含 `ORD-20261030-0006` 可示範保留／取消揀貨）
+- 2 張揀貨單、3 個 SKU／7 個庫位主檔
+- 5 個 package、2 張派送單（LABELED package 會產生實際 Storage PDF）
 - 庫存／庫位／reservation
 - 示範收貨 `INB-20261030-0001`、待審批盤點 `CC-20261030-0001`
 
@@ -162,7 +174,7 @@ Seed 會重建：
 | 地圖不顯示 | 未設 `VITE_GOOGLE_MAPS_API_KEY`；時間軸仍可用，這是預期 |
 | 5173 被佔用 | 關掉舊的 Vite，或 `npm run dev:web:emulator -- --port 5174` |
 | 資料被改亂 | `npm run seed` → `Ctrl + F5` |
-| 真實 Hosting 登入失敗 | 正常：`wms-phase1-prod` 尚未升級 Blaze／部署 Functions，Demo 請用本機 Emulator |
+| 正式站看不到主檔／保留／例外功能 | 正式 Functions 仍是 17 支；請用本機 Emulator，或先重新 deploy 26 支並重跑 `seed:real` |
 
 ---
 

@@ -28,6 +28,14 @@ describe('order state machine', () => {
   it('rejects an illegal transition', () => {
     expectCode(() => assertOrderTransition('CREATED', 'DISPATCHED'), 'INVALID_STATE');
   });
+
+  it('allows compensation transitions for cancel/void/return', () => {
+    expect(() => assertOrderTransition('PICKING', 'ALLOCATED')).not.toThrow();
+    expect(() => assertOrderTransition('PACKED', 'PICKED')).not.toThrow();
+    expect(() => assertOrderTransition('READY_TO_DISPATCH', 'PACKED')).not.toThrow();
+    expect(() => assertOrderTransition('DISPATCHED', 'RETURNED')).not.toThrow();
+    expect(() => assertOrderTransition('DELIVERED', 'RETURNED')).not.toThrow();
+  });
 });
 
 describe('pick list state machine', () => {
@@ -53,6 +61,12 @@ describe('package state machine', () => {
   it('rejects labeling an OPEN package', () => {
     expectCode(() => assertPackageTransition('OPEN', 'LABELED'), 'INVALID_STATE');
   });
+
+  it('allows voiding OPEN/PACKED/LABELED packages', () => {
+    expect(() => assertPackageTransition('OPEN', 'VOID')).not.toThrow();
+    expect(() => assertPackageTransition('PACKED', 'VOID')).not.toThrow();
+    expect(() => assertPackageTransition('LABELED', 'VOID')).not.toThrow();
+  });
 });
 
 describe('dispatch state machine', () => {
@@ -64,5 +78,14 @@ describe('dispatch state machine', () => {
 
   it('rejects handover from CREATED', () => {
     expectCode(() => assertDispatchTransition('CREATED', 'HANDED_OVER'), 'INVALID_STATE');
+  });
+
+  it('allows cancel and return transitions', () => {
+    expect(() => assertDispatchTransition('CREATED', 'CANCELLED')).not.toThrow();
+    expect(() => assertDispatchTransition('ASSIGNED', 'CANCELLED')).not.toThrow();
+    expect(() => assertDispatchTransition('HANDED_OVER', 'RETURNED')).not.toThrow();
+    expect(() => assertDispatchTransition('IN_TRANSIT', 'RETURNED')).not.toThrow();
+    expect(() => assertDispatchTransition('DELIVERED', 'RETURNED')).not.toThrow();
+    expect(() => assertDispatchTransition('EXCEPTION', 'RETURNED')).not.toThrow();
   });
 });

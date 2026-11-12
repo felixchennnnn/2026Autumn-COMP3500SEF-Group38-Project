@@ -259,6 +259,31 @@ export function DataInspectorPage() {
     { title: t('data.col.confirmedBy'), render: text('confirmedBy'), width: 220 },
   ];
 
+  const skuColumns: ColumnsType<DocRow> = [
+    { title: 'SKU', render: (_, row) => row.id, width: 140 },
+    { title: t('data.col.name'), render: text('name') },
+    { title: t('data.col.barcode'), render: text('barcode'), width: 150 },
+    { title: t('data.col.active'), render: boolean('active'), width: 100 },
+    { title: t('data.col.version'), render: text('version'), width: 90 },
+  ];
+
+  const locationColumns: ColumnsType<DocRow> = [
+    { title: t('data.col.code'), render: (_, row) => row.id, width: 140 },
+    { title: t('data.col.zone'), render: text('zone'), width: 110 },
+    { title: t('data.col.aisle'), render: text('aisle'), width: 100 },
+    { title: t('data.col.capacity'), render: text('capacity'), width: 110 },
+    { title: t('data.col.active'), render: boolean('active'), width: 100 },
+    { title: t('data.col.version'), render: text('version'), width: 90 },
+  ];
+
+  const returnColumns: ColumnsType<DocRow> = [
+    { title: t('data.col.dispatchNo'), render: (_, row) => row.id, width: 190 },
+    { title: t('data.col.orderNo'), render: text('orderNo'), width: 190 },
+    { title: t('data.col.location'), render: text('locationCode'), width: 140 },
+    { title: t('data.col.reason'), render: text('reason') },
+    { title: t('data.col.returnedAt'), render: text('returnedAt'), width: 190 },
+  ];
+
   const auditColumns: ColumnsType<DocRow> = [
     { title: t('data.col.action'), render: text('action'), width: 200 },
     { title: t('data.col.entityType'), render: text('entityType'), width: 150 },
@@ -372,6 +397,21 @@ export function DataInspectorPage() {
             key: 'handovers',
             label: t('data.tab.handovers'),
             children: <CollectionTab path="cargoHandovers" columns={handoverColumns} />,
+          },
+          {
+            key: 'skus',
+            label: t('data.tab.skus'),
+            children: <CollectionTab path="skus" columns={skuColumns} />,
+          },
+          {
+            key: 'locations',
+            label: t('data.tab.locations'),
+            children: <CollectionTab path="locations" columns={locationColumns} />,
+          },
+          {
+            key: 'returns',
+            label: t('data.tab.returns'),
+            children: <CollectionTab path="returns" columns={returnColumns} />,
           },
           {
             key: 'auditLogs',

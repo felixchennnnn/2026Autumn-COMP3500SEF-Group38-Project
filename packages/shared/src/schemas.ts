@@ -205,3 +205,90 @@ export const adjustStockInput = z.object({
   note: z.string().max(500).optional(),
 });
 export type AdjustStockInput = z.infer<typeof adjustStockInput>;
+
+// ---------------------------------------------------------------------------
+// Master data — SKU and location
+// ---------------------------------------------------------------------------
+
+export const upsertSkuInput = z.object({
+  skuId: nonEmpty,
+  name: nonEmpty,
+  barcode: z.string().min(1).max(64).optional(),
+  uom: z.string().min(1).max(16).default('EA'),
+  weightKg: z.number().positive().optional(),
+  lengthCm: z.number().positive().optional(),
+  widthCm: z.number().positive().optional(),
+  heightCm: z.number().positive().optional(),
+  reorderPoint: z.number().int().nonnegative().optional(),
+  active: z.boolean().default(true),
+  /** Required when updating an existing SKU. */
+  version: z.number().int().positive().optional(),
+});
+export type UpsertSkuInput = z.infer<typeof upsertSkuInput>;
+
+export const upsertLocationInput = z.object({
+  locationCode: z.string().min(1).max(64),
+  zone: nonEmpty,
+  aisle: z.string().max(64).optional(),
+  capacity: z.number().int().positive().optional(),
+  active: z.boolean().default(true),
+  /** Required when updating an existing location. */
+  version: z.number().int().positive().optional(),
+});
+export type UpsertLocationInput = z.infer<typeof upsertLocationInput>;
+
+// ---------------------------------------------------------------------------
+// Reservation lifecycle and reconciliation
+// ---------------------------------------------------------------------------
+
+export const reserveOrderInput = z.object({
+  orderNo: nonEmpty,
+});
+export type ReserveOrderInput = z.infer<typeof reserveOrderInput>;
+
+export const releaseReservationInput = z.object({
+  orderNo: nonEmpty,
+  reason: z.string().max(500).optional(),
+});
+export type ReleaseReservationInput = z.infer<typeof releaseReservationInput>;
+
+export const reconcileInventoryInput = z.object({
+  /** When true, fix reserved/available counters (onHand and bins are report-only). */
+  apply: z.boolean().optional().default(false),
+});
+export type ReconcileInventoryInput = z.infer<typeof reconcileInventoryInput>;
+
+// ---------------------------------------------------------------------------
+// Exception / compensation workflows
+// ---------------------------------------------------------------------------
+
+const exceptionReason = z.string().min(1).max(500);
+
+export const cancelPickListInput = z.object({
+  pickListNo: nonEmpty,
+  version: z.number().int().positive(),
+  reason: exceptionReason,
+});
+export type CancelPickListInput = z.infer<typeof cancelPickListInput>;
+
+export const cancelDispatchInput = z.object({
+  dispatchNo: nonEmpty,
+  version: z.number().int().positive(),
+  reason: exceptionReason,
+});
+export type CancelDispatchInput = z.infer<typeof cancelDispatchInput>;
+
+export const voidPackageInput = z.object({
+  packageNo: nonEmpty,
+  version: z.number().int().positive(),
+  reason: exceptionReason,
+});
+export type VoidPackageInput = z.infer<typeof voidPackageInput>;
+
+export const createReturnInput = z.object({
+  dispatchNo: nonEmpty,
+  locationCode,
+  reason: exceptionReason,
+  note: z.string().max(500).optional(),
+});
+export type CreateReturnInput = z.infer<typeof createReturnInput>;

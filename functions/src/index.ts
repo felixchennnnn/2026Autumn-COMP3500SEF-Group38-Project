@@ -3,6 +3,7 @@ export { syncMyRole } from './modules/auth/sync-role.functions';
 export {
   startPickList,
   completePickList,
+  cancelPickList,
 } from './modules/fulfillment/pick-list.functions';
 
 export {
@@ -10,6 +11,7 @@ export {
   addPackageItems,
   sealPackage,
   generateLabel,
+  voidPackage,
 } from './modules/fulfillment/package.functions';
 
 export {
@@ -18,6 +20,7 @@ export {
   confirmHandover,
   searchDispatches,
   addTrackingEvent,
+  cancelDispatch,
 } from './modules/dispatch/dispatch.functions';
 
 export {
@@ -27,3 +30,16 @@ export {
   approveCycleCount,
   adjustStock,
 } from './modules/inventory/inventory.functions';
+
+export {
+  reserveOrder,
+  releaseReservation,
+  reconcileInventory,
+} from './modules/inventory/reservation.functions';
+
+export {
+  upsertSku,
+  upsertLocation,
+} from './modules/master-data/master-data.functions';
+
+export { createReturn } from './modules/returns/return.functions';

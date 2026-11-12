@@ -14,11 +14,14 @@ process.env.GCLOUD_PROJECT ??= useRealProject ? 'wms-phase1-prod' : 'demo-wms';
 if (!useRealProject) {
   process.env.FIRESTORE_EMULATOR_HOST ??= 'localhost:8080';
   process.env.FIREBASE_AUTH_EMULATOR_HOST ??= 'localhost:9099';
+  process.env.STORAGE_EMULATOR_HOST ??= 'localhost:9199';
 }
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { renderLabelPdf } from '../functions/src/modules/fulfillment/label-pdf';
 
 if (!useRealProject && !hasExplicitEmulator) {
   throw new Error('Refusing to seed a real Firestore. Use the emulator or set ALLOW_REAL_SEED=true.');
@@ -28,6 +31,18 @@ if (!getApps().length) initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 
 const db = getFirestore();
 const auth = getAuth();
+
+let seedBucket: ReturnType<ReturnType<typeof getStorage>['bucket']> | null = null;
+
+function storageBucket() {
+  if (!seedBucket) {
+    const bucketName =
+      process.env.FIREBASE_STORAGE_BUCKET ??
+      `${process.env.GCLOUD_PROJECT}${useRealProject ? '.firebasestorage.app' : '.appspot.com'}`;
+    seedBucket = getStorage().bucket(bucketName);
+  }
+  return seedBucket;
+}
 
 const DAY = '20261030';
 const CREATED = Timestamp.fromDate(new Date('2026-10-30T01:00:00Z'));
@@ -48,6 +63,9 @@ const COLLECTIONS = [
   'fleets',
   'dispatchOrders',
   'cargoHandovers',
+  'returns',
+  'skus',
+  'locations',
   'activeDispatchByOrder',
   'packageDispatchLocks',
   'idempotencyKeys',
@@ -116,6 +134,45 @@ async function seedUsersAndRoles() {
 }
 
 async function seedMasterData(packerUid: string, staffUid: string) {
+  for (const sku of [
+    { skuId: 'SKU-001', name: 'Item One', barcode: 'BC-SKU-001', weightKg: 1.2 },
+    { skuId: 'SKU-002', name: 'Item Two', barcode: 'BC-SKU-002', weightKg: 2.4 },
+    { skuId: 'SKU-003', name: 'Item Three', barcode: 'BC-SKU-003', weightKg: 0.8 },
+  ]) {
+    await db.doc(`skus/${sku.skuId}`).set({
+      ...sku,
+      uom: 'EA',
+      reorderPoint: 10,
+      active: true,
+      version: 1,
+      createdAt: CREATED,
+      updatedAt: CREATED,
+    });
+    await db.doc(`uniqueKeys/skuBarcode_${sku.barcode}`).set({
+      type: 'skuBarcode',
+      value: sku.barcode,
+      entityId: sku.skuId,
+      createdAt: CREATED,
+    });
+  }
+  for (const location of [
+    { locationCode: 'RECEIVING', zone: 'DOCK', aisle: 'R1', capacity: 1000 },
+    { locationCode: 'RETURNS', zone: 'RETURNS', aisle: 'R2', capacity: 500 },
+    { locationCode: 'LOC-A1', zone: 'A', aisle: 'A1', capacity: 200 },
+    { locationCode: 'LOC-A2', zone: 'A', aisle: 'A2', capacity: 200 },
+    { locationCode: 'LOC-B1', zone: 'B', aisle: 'B1', capacity: 150 },
+    { locationCode: 'LOC-B2', zone: 'B', aisle: 'B2', capacity: 150 },
+    { locationCode: 'LOC-C1', zone: 'C', aisle: 'C1', capacity: 100 },
+  ]) {
+    await db.doc(`locations/${location.locationCode}`).set({
+      ...location,
+      active: true,
+      version: 1,
+      createdAt: CREATED,
+      updatedAt: CREATED,
+    });
+  }
+
   await db.doc('carriers/CAR-01').set({
     code: 'CAR-01',
     name: 'Carrier A',
@@ -318,6 +375,7 @@ async function seedPackage(
   status: string,
   items: { skuId: string; qty: number }[],
   label = false,
+  customerName = '',
 ) {
   await db.doc(`packages/${packageNo}`).set({
     packageNo,
@@ -340,11 +398,37 @@ async function seedPackage(
     });
   }
   if (label) {
+    const pdfPath = `labels/${packageNo}.pdf`;
+    let pdfSize = 0;
+    let hasPdf = false;
+    try {
+      const pdf = await renderLabelPdf({
+        packageNo,
+        orderNo,
+        customerName,
+        itemCount: items.length,
+        totalQty: items.reduce((sum, item) => sum + item.qty, 0),
+        reprintCount: 0,
+        generatedAt: PACKED_AT.toDate(),
+      });
+      await storageBucket().file(pdfPath).save(pdf, {
+        resumable: false,
+        contentType: 'application/pdf',
+        metadata: { metadata: { packageNo, orderNo, seeded: 'true' } },
+      });
+      pdfSize = pdf.length;
+      hasPdf = true;
+    } catch (error) {
+      console.warn(`Seed label PDF upload failed for ${packageNo}`, error);
+    }
+
     await db.doc(`labels/${packageNo}`).set({
       packageNo,
       barcode: packageNo,
       format: 'PDF_A6_CODE128_QR',
-      pdfPath: `labels/${packageNo}.pdf`,
+      pdfPath: hasPdf ? pdfPath : null,
+      pdfSize,
+      pdfPending: !hasPdf,
       dispatchNo: null,
       printedAt: PACKED_AT,
       reprintCount: 0,
@@ -435,18 +519,46 @@ async function main() {
     { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
     { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
   ]);
-  await seedPackage(`PKG-${DAY}-0001`, `ORD-${DAY}-0003`, 'LABELED', [{ skuId: 'SKU-001', qty: 3 }], true);
-  await seedPackage(`PKG-${DAY}-0002`, `ORD-${DAY}-0003`, 'LABELED', [
-    { skuId: 'SKU-001', qty: 2 },
-    { skuId: 'SKU-002', qty: 3 },
-  ], true);
+  await seedPackage(
+    `PKG-${DAY}-0001`,
+    `ORD-${DAY}-0003`,
+    'LABELED',
+    [{ skuId: 'SKU-001', qty: 3 }],
+    true,
+    'Customer C',
+  );
+  await seedPackage(
+    `PKG-${DAY}-0002`,
+    `ORD-${DAY}-0003`,
+    'LABELED',
+    [
+      { skuId: 'SKU-001', qty: 2 },
+      { skuId: 'SKU-002', qty: 3 },
+    ],
+    true,
+    'Customer C',
+  );
 
   await seedOrder(`ORD-${DAY}-0004`, 'READY_TO_DISPATCH', 'Customer D', [
     { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
     { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
   ]);
-  await seedPackage(`PKG-${DAY}-0003`, `ORD-${DAY}-0004`, 'LABELED', [{ skuId: 'SKU-001', qty: 5 }], true);
-  await seedPackage(`PKG-${DAY}-0004`, `ORD-${DAY}-0004`, 'LABELED', [{ skuId: 'SKU-002', qty: 3 }], true);
+  await seedPackage(
+    `PKG-${DAY}-0003`,
+    `ORD-${DAY}-0004`,
+    'LABELED',
+    [{ skuId: 'SKU-001', qty: 5 }],
+    true,
+    'Customer D',
+  );
+  await seedPackage(
+    `PKG-${DAY}-0004`,
+    `ORD-${DAY}-0004`,
+    'LABELED',
+    [{ skuId: 'SKU-002', qty: 3 }],
+    true,
+    'Customer D',
+  );
   await seedDispatch(`DSP-${DAY}-0001`, `ORD-${DAY}-0004`, 'ASSIGNED', [
     `PKG-${DAY}-0003`,
     `PKG-${DAY}-0004`,
@@ -458,14 +570,46 @@ async function main() {
     trackingNo: 'TRK-0001',
   });
 
+  await seedOrder(`ORD-${DAY}-0006`, 'ALLOCATED', 'Customer F', [
+    { skuId: 'SKU-003', skuCode: 'SKU-003', name: 'Item Three', requiredQty: 2, pickedQty: 0, packagedQty: 0, packedQty: 0 },
+  ]);
+  await db.doc(`pickLists/PL-${DAY}-0002`).set({
+    pickListNo: `PL-${DAY}-0002`,
+    orderNo: `ORD-${DAY}-0006`,
+    assigneeId: packerUid,
+    assigneeName: 'Demo Packer',
+    status: 'ASSIGNED',
+    version: 1,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+  await db.doc(`pickLists/PL-${DAY}-0002/items/SKU-003_LOC-C1`).set({
+    orderItemId: 'SKU-003',
+    skuCode: 'SKU-003',
+    name: 'Item Three',
+    locationCode: 'LOC-C1',
+    requiredQty: 2,
+    pickedQty: 0,
+    shortQty: 0,
+    shortageReason: null,
+    shortageNote: null,
+  });
+
   await seedOrder(`ORD-${DAY}-0005`, 'DISPATCHED', 'Customer E', [
     { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
     { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
   ]);
-  await seedPackage(`PKG-${DAY}-0005`, `ORD-${DAY}-0005`, 'LABELED', [
-    { skuId: 'SKU-001', qty: 5 },
-    { skuId: 'SKU-002', qty: 3 },
-  ], true);
+  await seedPackage(
+    `PKG-${DAY}-0005`,
+    `ORD-${DAY}-0005`,
+    'LABELED',
+    [
+      { skuId: 'SKU-001', qty: 5 },
+      { skuId: 'SKU-002', qty: 3 },
+    ],
+    true,
+    'Customer E',
+  );
   await seedDispatch(`DSP-${DAY}-0002`, `ORD-${DAY}-0005`, 'IN_TRANSIT', [
     `PKG-${DAY}-0005`,
   ], {
@@ -512,7 +656,10 @@ async function main() {
   console.log('Seed complete:');
   console.log(JSON.stringify({
     users: USERS.map((user) => `${user.email} / Dev@12345 (${user.role})`),
-    orders: 5,
+    orders: 6,
+    pickLists: 2,
+    skus: 3,
+    locations: 7,
     packages: 5,
     dispatches: 2,
     note: 'Start emulators first; then run npm run seed.',

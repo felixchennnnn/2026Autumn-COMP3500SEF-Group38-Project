@@ -8,6 +8,7 @@ import type {
   ConsumeLocationPlan,
   ConsumePlan,
   InventoryPort,
+  ReservationReleasePlan,
 } from './inventory.port';
 
 export function inventoryLocationId(skuId: string, locationCode: string): string {
@@ -40,7 +41,59 @@ export class FirestoreInventoryPort implements InventoryPort {
       totals.set(item.skuId, (totals.get(item.skuId) ?? 0) + item.qty);
     }
 
+    // Read the order's reservation: it defines exactly how much reserved
+    // stock may be consumed AND how much must be released on short picks.
+    const reservationRef = db.doc(`reservations/${input.orderNo}`);
+    const reservationSnap = await tx.get(reservationRef);
+    if (!reservationSnap.exists) {
+      throw new DomainError('VALIDATION_ERROR', {
+        message: '找不到訂單的庫存保留紀錄',
+        orderNo: input.orderNo,
+      });
+    }
+    if (reservationSnap.get('status') !== 'ACTIVE') {
+      throw new DomainError('INVALID_STATE', {
+        reason: 'RESERVATION_NOT_ACTIVE',
+        orderNo: input.orderNo,
+        status: reservationSnap.get('status'),
+      });
+    }
+    const rawReservationItems = reservationSnap.get('items');
+    if (!Array.isArray(rawReservationItems) || rawReservationItems.length === 0) {
+      throw new DomainError('VALIDATION_ERROR', {
+        message: '庫存保留紀錄沒有品項',
+        orderNo: input.orderNo,
+      });
+    }
+
+    const reservedBySku = new Map<string, number>();
+    for (const raw of rawReservationItems as { skuId?: unknown; qty?: unknown }[]) {
+      const skuId = String(raw.skuId ?? '');
+      const reservedQty = Number(raw.qty ?? 0);
+      if (!skuId || !Number.isInteger(reservedQty) || reservedQty <= 0) {
+        throw new DomainError('VALIDATION_ERROR', {
+          message: '庫存保留紀錄品項格式錯誤',
+          orderNo: input.orderNo,
+        });
+      }
+      reservedBySku.set(skuId, (reservedBySku.get(skuId) ?? 0) + reservedQty);
+    }
+
+    for (const skuId of totals.keys()) {
+      const reservedQty = reservedBySku.get(skuId) ?? 0;
+      if (reservedQty < totals.get(skuId)!) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'RESERVATION_MISMATCH',
+          orderNo: input.orderNo,
+          skuId,
+          required: totals.get(skuId),
+          reserved: reservedQty,
+        });
+      }
+    }
+
     const items: ConsumeItemPlan[] = [];
+    const releases: ReservationReleasePlan[] = [];
     const shortages: {
       skuId: string;
       required: number;
@@ -53,7 +106,8 @@ export class FirestoreInventoryPort implements InventoryPort {
       const snap = await tx.get(db.doc(`inventory/${skuId}`));
       const onHand = snap.exists ? Number(snap.get('onHand') ?? 0) : 0;
       const reserved = snap.exists ? Number(snap.get('reserved') ?? 0) : 0;
-      if (!snap.exists || onHand < qty || reserved < qty) {
+      const reservedQty = reservedBySku.get(skuId) ?? 0;
+      if (!snap.exists || onHand < qty || reserved < reservedQty) {
         shortages.push({ skuId, required: qty, onHand, reserved });
         continue;
       }
@@ -91,11 +145,39 @@ export class FirestoreInventoryPort implements InventoryPort {
         }
       }
 
-      items.push({ skuId, qty, beforeOnHand: onHand, beforeReserved: reserved, locations });
+      items.push({
+        skuId,
+        qty,
+        reservedQty,
+        beforeOnHand: onHand,
+        beforeReserved: reserved,
+        locations,
+      });
     }
 
     if (shortages.length > 0) {
       throw new DomainError('INSUFFICIENT_AVAILABLE_STOCK', { shortages });
+    }
+
+    // Reserved SKUs that are entirely short-picked still need to be released.
+    for (const [skuId, reservedQty] of reservedBySku) {
+      if (totals.has(skuId)) continue;
+      const snap = await tx.get(db.doc(`inventory/${skuId}`));
+      if (!snap.exists) {
+        throw new DomainError('NOT_FOUND', { skuId, reason: 'INVENTORY_NOT_FOUND' });
+      }
+      const onHand = Number(snap.get('onHand') ?? 0);
+      const reserved = Number(snap.get('reserved') ?? 0);
+      if (reserved < reservedQty) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'RESERVATION_MISMATCH',
+          orderNo: input.orderNo,
+          skuId,
+          reserved,
+          reservedQty,
+        });
+      }
+      releases.push({ skuId, qty: reservedQty, beforeOnHand: onHand, beforeReserved: reserved });
     }
 
     return {
@@ -103,15 +185,18 @@ export class FirestoreInventoryPort implements InventoryPort {
       dispatchNo: input.dispatchNo,
       orderNo: input.orderNo,
       items,
+      releases,
     };
   }
 
   applyConsume(tx: Transaction, plan: ConsumePlan): void {
     for (const item of plan.items) {
+      const afterOnHand = item.beforeOnHand - item.qty;
+      const afterReserved = item.beforeReserved - item.reservedQty;
       tx.update(db.doc(`inventory/${item.skuId}`), {
-        onHand: FieldValue.increment(-item.qty),
-        reserved: FieldValue.increment(-item.qty),
-        available: item.beforeOnHand - item.beforeReserved,
+        onHand: afterOnHand,
+        reserved: afterReserved,
+        available: afterOnHand - afterReserved,
         updatedAt: FieldValue.serverTimestamp(),
       });
 
@@ -133,10 +218,42 @@ export class FirestoreInventoryPort implements InventoryPort {
         refId: plan.dispatchNo,
         orderNo: plan.orderNo,
         before: { onHand: item.beforeOnHand, reserved: item.beforeReserved },
-        after: {
-          onHand: item.beforeOnHand - item.qty,
-          reserved: item.beforeReserved - item.qty,
-        },
+        after: { onHand: afterOnHand, reserved: afterReserved },
+        createdAt: FieldValue.serverTimestamp(),
+      });
+
+      const releasedQty = item.reservedQty - item.qty;
+      if (releasedQty > 0) {
+        tx.create(db.collection('stockMovements').doc(), {
+          skuId: item.skuId,
+          type: 'RESERVATION_RELEASE',
+          qty: releasedQty,
+          refType: 'reservation',
+          refId: plan.orderNo,
+          orderNo: plan.orderNo,
+          before: { onHand: afterOnHand, reserved: item.beforeReserved },
+          after: { onHand: afterOnHand, reserved: afterReserved },
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+
+    for (const release of plan.releases) {
+      const afterReserved = release.beforeReserved - release.qty;
+      tx.update(db.doc(`inventory/${release.skuId}`), {
+        reserved: afterReserved,
+        available: release.beforeOnHand - afterReserved,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.create(db.collection('stockMovements').doc(), {
+        skuId: release.skuId,
+        type: 'RESERVATION_RELEASE',
+        qty: release.qty,
+        refType: 'reservation',
+        refId: plan.orderNo,
+        orderNo: plan.orderNo,
+        before: { onHand: release.beforeOnHand, reserved: release.beforeReserved },
+        after: { onHand: release.beforeOnHand, reserved: afterReserved },
         createdAt: FieldValue.serverTimestamp(),
       });
     }

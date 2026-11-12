@@ -7,6 +7,7 @@ import {
   limit,
   orderBy,
   query,
+  where,
 } from 'firebase/firestore';
 import {
   Alert,
@@ -26,7 +27,12 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { CycleCountStatus } from '@wms/shared';
+import type {
+  CycleCountStatus,
+  LocationDoc,
+  ReservationDoc,
+  SkuDoc,
+} from '@wms/shared';
 import { db } from '../../lib/firebase';
 import { callFunction } from '../../lib/functions';
 import { useAuth } from '../auth/AuthProvider';
@@ -81,6 +87,37 @@ interface MovementRow {
   refType: string;
   refId: string;
   createdAt: unknown;
+}
+
+interface ReservationRow {
+  orderNo: string;
+  status: 'ACTIVE' | 'CONSUMED' | 'RELEASED';
+  items: { skuId: string; qty: number }[];
+  reason?: string;
+  updatedAt?: unknown;
+}
+
+interface ReservableOrderRow {
+  orderNo: string;
+  customerName: string;
+  status: string;
+}
+
+interface ReconcileRow {
+  type: string;
+  skuId: string;
+  stored?: number;
+  expected?: number;
+  delta?: number;
+  locationQty?: number;
+  onHand?: number;
+}
+
+interface ReconcileResult {
+  checked: number;
+  apply: boolean;
+  fixed: number;
+  discrepancies: ReconcileRow[];
 }
 
 interface InboundValues {
@@ -218,6 +255,60 @@ async function fetchMovements(): Promise<MovementRow[]> {
   }));
 }
 
+async function fetchSkuMaster(): Promise<SkuDoc[]> {
+  const snap = await getDocs(query(collection(db, 'skus'), orderBy('skuId')));
+  return snap.docs.map((doc) => ({
+    skuId: doc.id,
+    name: String(doc.get('name') ?? ''),
+    barcode: (doc.get('barcode') as string | null) ?? undefined,
+    uom: String(doc.get('uom') ?? 'EA'),
+    active: Boolean(doc.get('active')),
+    version: Number(doc.get('version') ?? 1),
+  }));
+}
+
+async function fetchLocationMaster(): Promise<LocationDoc[]> {
+  const snap = await getDocs(query(collection(db, 'locations'), orderBy('locationCode')));
+  return snap.docs.map((doc) => ({
+    locationCode: doc.id,
+    zone: String(doc.get('zone') ?? ''),
+    aisle: (doc.get('aisle') as string | null) ?? undefined,
+    capacity: (doc.get('capacity') as number | null) ?? undefined,
+    active: Boolean(doc.get('active')),
+    version: Number(doc.get('version') ?? 1),
+  }));
+}
+
+async function fetchReservations(): Promise<ReservationRow[]> {
+  const snap = await getDocs(query(collection(db, 'reservations'), limit(100)));
+  return snap.docs
+    .map((doc) => ({
+      orderNo: String(doc.get('orderNo') ?? doc.id),
+      status: (doc.get('status') as ReservationRow['status']) ?? 'ACTIVE',
+      items: Array.isArray(doc.get('items'))
+        ? (doc.get('items') as { skuId: string; qty: number }[])
+        : [],
+      reason: (doc.get('reason') as string | null) ?? undefined,
+      updatedAt: doc.get('updatedAt'),
+    }))
+    .sort((a, b) => a.orderNo.localeCompare(b.orderNo));
+}
+
+async function fetchReservableOrders(): Promise<ReservableOrderRow[]> {
+  const snap = await getDocs(
+    query(
+      collection(db, 'orders'),
+      where('status', 'in', ['CREATED', 'ALLOCATED', 'PICKING']),
+      limit(50),
+    ),
+  );
+  return snap.docs.map((doc) => ({
+    orderNo: doc.id,
+    customerName: String(doc.get('customerName') ?? ''),
+    status: String(doc.get('status') ?? ''),
+  }));
+}
+
 const zh = {
   title: '庫存作業',
   subtitle: '入庫收貨、上架、盤點與庫存調整（E 模組）。',
@@ -227,6 +318,32 @@ const zh = {
   tabCycle: '盤點',
   tabAdjust: '庫存調整',
   tabMovements: '異動紀錄',
+  tabReservations: '保留作業',
+  tabReconcile: '庫存對帳',
+  reservationTitle: '庫存保留',
+  reservationOrder: '訂單',
+  reservationStatus: '狀態',
+  reservationItems: '保留品項',
+  reservationReason: '原因',
+  reserve: '建立保留',
+  release: '釋放保留',
+  reserveOk: '已建立保留',
+  releaseOk: '已釋放保留',
+  reserveHint: '只列出 CREATED／ALLOCATED／PICKING 的訂單；重複建立會回傳既有保留。',
+  chooseOrder: '選擇訂單',
+  reconciliationTitle: '庫存對帳',
+  reconciliationHint:
+    '比對 inventory.reserved／available 與 ACTIVE reservations，以及庫位總量與 onHand。',
+  runReconcile: '執行對帳',
+  applyReconcile: '套用修正',
+  reconcileChecked: '已檢查 SKU 數',
+  reconcileClean: '沒有差異',
+  reconcileDiffs: '差異',
+  reconcileFixed: '已修正',
+  discrepancy: '差異類型',
+  stored: '目前值',
+  expected: '預期值',
+  skuName: '名稱',
   onHand: '現有庫存',
   reserved: '已保留',
   available: '可用庫存',
@@ -287,6 +404,32 @@ const en: typeof zh = {
   tabCycle: 'Cycle Count',
   tabAdjust: 'Adjustment',
   tabMovements: 'Movements',
+  tabReservations: 'Reservations',
+  tabReconcile: 'Reconciliation',
+  reservationTitle: 'Stock reservations',
+  reservationOrder: 'Order',
+  reservationStatus: 'Status',
+  reservationItems: 'Reserved items',
+  reservationReason: 'Reason',
+  reserve: 'Reserve',
+  release: 'Release',
+  reserveOk: 'Reservation created',
+  releaseOk: 'Reservation released',
+  reserveHint: 'Shows CREATED / ALLOCATED / PICKING orders; repeating a reserve returns the existing one.',
+  chooseOrder: 'Select an order',
+  reconciliationTitle: 'Inventory reconciliation',
+  reconciliationHint:
+    'Compares inventory.reserved / available with ACTIVE reservations, and bin totals with onHand.',
+  runReconcile: 'Run reconciliation',
+  applyReconcile: 'Apply fixes',
+  reconcileChecked: 'SKUs checked',
+  reconcileClean: 'No discrepancies',
+  reconcileDiffs: 'Discrepancies',
+  reconcileFixed: 'Fixed',
+  discrepancy: 'Type',
+  stored: 'Stored',
+  expected: 'Expected',
+  skuName: 'Name',
   onHand: 'On hand',
   reserved: 'Reserved',
   available: 'Available',
@@ -352,16 +495,84 @@ export function InventoryPage() {
   const [adjustForm] = Form.useForm<AdjustValues>();
   const [rejectTarget, setRejectTarget] = useState<CountRow | null>(null);
   const [rejectForm] = Form.useForm<{ note: string }>();
+  const [reserveOrderNo, setReserveOrderNo] = useState<string>();
+  const [reconcileResult, setReconcileResult] = useState<ReconcileResult | null>(null);
 
   const inventory = useQuery({ queryKey: ['inventory'], queryFn: fetchInventory });
   const locations = useQuery({ queryKey: ['inventoryLocations'], queryFn: fetchLocations });
   const receipts = useQuery({ queryKey: ['inboundReceipts'], queryFn: fetchReceipts });
   const counts = useQuery({ queryKey: ['cycleCounts'], queryFn: fetchCounts });
   const movements = useQuery({ queryKey: ['stockMovements'], queryFn: fetchMovements });
+  const skuMaster = useQuery({ queryKey: ['skus'], queryFn: fetchSkuMaster });
+  const locationMaster = useQuery({ queryKey: ['locations'], queryFn: fetchLocationMaster });
+  const reservations = useQuery({ queryKey: ['reservations'], queryFn: fetchReservations });
+  const reservableOrders = useQuery({
+    queryKey: ['reservableOrders'],
+    queryFn: fetchReservableOrders,
+    enabled: isManager,
+  });
 
-  const skuOptions = useMemo(
-    () => (inventory.data ?? []).map((row) => ({ value: row.skuId, label: row.skuId })),
-    [inventory.data],
+  const skuById = useMemo(
+    () => new Map((skuMaster.data ?? []).map((sku) => [sku.skuId, sku])),
+    [skuMaster.data],
+  );
+
+  const skuOptions = useMemo(() => {
+    const active = (skuMaster.data ?? []).filter((sku) => sku.active);
+    if (active.length > 0) {
+      return active.map((sku) => ({
+        value: sku.skuId,
+        label: `${sku.skuId} · ${sku.name}`,
+      }));
+    }
+    return (inventory.data ?? []).map((row) => ({ value: row.skuId, label: row.skuId }));
+  }, [inventory.data, skuMaster.data]);
+
+  const putAwayLocationOptions = useMemo(
+    () =>
+      (locationMaster.data ?? [])
+        .filter((location) => location.active && location.locationCode !== 'RECEIVING')
+        .map((location) => ({
+          value: location.locationCode,
+          label: `${location.locationCode} · ${location.zone}`,
+        })),
+    [locationMaster.data],
+  );
+
+  const inboundLocationOptions = useMemo(
+    () =>
+      (locationMaster.data ?? [])
+        .filter((location) => location.active)
+        .map((location) => ({
+          value: location.locationCode,
+          label: `${location.locationCode} · ${location.zone}`,
+        })),
+    [locationMaster.data],
+  );
+
+  const countSku = Form.useWatch('skuId', countForm);
+  const adjustSku = Form.useWatch('skuId', adjustForm);
+
+  const countLocationOptions = useMemo(
+    () =>
+      (locations.data ?? [])
+        .filter((row) => !countSku || row.skuId === countSku)
+        .map((row) => ({
+          value: row.locationCode,
+          label: `${row.locationCode} · ${row.skuId}`,
+        })),
+    [countSku, locations.data],
+  );
+
+  const adjustLocationOptions = useMemo(
+    () =>
+      (locations.data ?? [])
+        .filter((row) => !adjustSku || row.skuId === adjustSku)
+        .map((row) => ({
+          value: row.locationCode,
+          label: `${row.locationCode} · ${row.skuId}`,
+        })),
+    [adjustSku, locations.data],
   );
 
   function invalidateInventory() {
@@ -369,6 +580,8 @@ export function InventoryPage() {
       'inventory',
       'inventoryLocations',
       'inboundReceipts',
+      'reservations',
+      'reservableOrders',
       'cycleCounts',
       'stockMovements',
     ]) {
@@ -460,8 +673,63 @@ export function InventoryPage() {
     onError,
   });
 
+  const reserve = useMutation({
+    mutationFn: (orderNo: string) =>
+      callFunction<{ orderNo: string }, { orderNo: string; status: string }>('reserveOrder', {
+        orderNo,
+      }),
+    onSuccess: () => {
+      setError(null);
+      setReserveOrderNo(undefined);
+      message.success(labels.reserveOk);
+      invalidateInventory();
+    },
+    onError,
+  });
+
+  const release = useMutation({
+    mutationFn: (orderNo: string) =>
+      callFunction<{ orderNo: string }, { orderNo: string; status: string }>(
+        'releaseReservation',
+        { orderNo },
+      ),
+    onSuccess: () => {
+      setError(null);
+      message.success(labels.releaseOk);
+      invalidateInventory();
+    },
+    onError,
+  });
+
+  const reconcile = useMutation({
+    mutationFn: (apply: boolean) =>
+      callFunction<{ apply: boolean }, ReconcileResult>('reconcileInventory', { apply }),
+    onSuccess: (data) => {
+      setError(null);
+      setReconcileResult(data);
+      message.success(
+        data.discrepancies.length === 0
+          ? labels.reconcileClean
+          : `${labels.reconcileDiffs}: ${data.discrepancies.length}`,
+      );
+      invalidateInventory();
+    },
+    onError,
+  });
+
   const inventoryColumns: ColumnsType<InventoryRow> = [
-    { title: labels.sku, dataIndex: 'skuId', key: 'skuId' },
+    {
+      title: labels.sku,
+      key: 'skuId',
+      render: (_, row) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>{row.skuId}</Typography.Text>
+          <Typography.Text type="secondary">
+            {skuById.get(row.skuId)?.name ?? '—'}
+          </Typography.Text>
+        </Space>
+      ),
+    },
     { title: labels.onHand, dataIndex: 'onHand', key: 'onHand' },
     { title: labels.reserved, dataIndex: 'reserved', key: 'reserved' },
     {
@@ -654,7 +922,12 @@ export function InventoryPage() {
             <Input style={{ width: 190 }} />
           </Form.Item>
           <Form.Item name="skuId" label={labels.sku} rules={[{ required: true }]}>
-            <Select style={{ width: 140 }} options={skuOptions} />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 220 }}
+              options={skuOptions}
+            />
           </Form.Item>
           <Form.Item name="qty" label={labels.qty} rules={[{ required: true }]}>
             <InputNumber min={1} precision={0} style={{ width: 100 }} />
@@ -663,7 +936,12 @@ export function InventoryPage() {
             <Input style={{ width: 150 }} />
           </Form.Item>
           <Form.Item name="locationCode" label={labels.location}>
-            <Input style={{ width: 130 }} />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 200 }}
+              options={inboundLocationOptions}
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={receive.isPending}>
             {labels.submit}
@@ -714,7 +992,12 @@ export function InventoryPage() {
             label={labels.location}
             rules={[{ required: true }]}
           >
-            <Input style={{ width: 130 }} />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 200 }}
+              options={putAwayLocationOptions}
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={putAway.isPending}>
             {labels.submit}
@@ -749,16 +1032,20 @@ export function InventoryPage() {
             <Input style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="skuId" label={labels.sku} rules={[{ required: true }]}>
-            <Select style={{ width: 140 }} options={skuOptions} />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 220 }}
+              options={skuOptions}
+            />
           </Form.Item>
           <Form.Item name="locationCode" label={labels.location}>
             <Select
               allowClear
-              style={{ width: 150 }}
-              options={(locations.data ?? []).map((row) => ({
-                value: row.locationCode,
-                label: `${row.locationCode} · ${row.skuId}`,
-              }))}
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 200 }}
+              options={countLocationOptions}
             />
           </Form.Item>
           <Form.Item
@@ -801,7 +1088,12 @@ export function InventoryPage() {
             <Input style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="skuId" label={labels.sku} rules={[{ required: true }]}>
-            <Select style={{ width: 140 }} options={skuOptions} />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 220 }}
+              options={skuOptions}
+            />
           </Form.Item>
           <Form.Item name="qtyDelta" label={labels.qtyDelta} rules={[{ required: true }]}>
             <InputNumber precision={0} style={{ width: 150 }} />
@@ -815,11 +1107,10 @@ export function InventoryPage() {
           <Form.Item name="locationCode" label={labels.location}>
             <Select
               allowClear
-              style={{ width: 150 }}
-              options={(locations.data ?? []).map((row) => ({
-                value: row.locationCode,
-                label: `${row.locationCode} · ${row.skuId}`,
-              }))}
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 200 }}
+              options={adjustLocationOptions}
             />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={adjust.isPending}>
@@ -855,6 +1146,198 @@ export function InventoryPage() {
     </Card>
   );
 
+  const reservationColumns: ColumnsType<ReservationRow> = [
+    { title: labels.reservationOrder, dataIndex: 'orderNo', width: 170 },
+    {
+      title: labels.reservationStatus,
+      dataIndex: 'status',
+      width: 120,
+      render: (status: ReservationRow['status']) => (
+        <Tag color={status === 'ACTIVE' ? 'blue' : status === 'CONSUMED' ? 'green' : 'default'}>
+          {status}
+        </Tag>
+      ),
+    },
+    {
+      title: labels.reservationItems,
+      dataIndex: 'items',
+      render: (items: ReservationRow['items']) =>
+        items.length > 0 ? items.map((item) => `${item.skuId} × ${item.qty}`).join(', ') : '—',
+    },
+    {
+      title: labels.reservationReason,
+      dataIndex: 'reason',
+      width: 180,
+      render: (reason?: string) => reason ?? '—',
+    },
+    {
+      title: labels.time,
+      dataIndex: 'updatedAt',
+      width: 180,
+      render: (value: unknown) => formatDateTime(value, language),
+    },
+    {
+      title: labels.action,
+      key: 'actions',
+      width: 130,
+      render: (_, row) =>
+        isManager && row.status === 'ACTIVE' ? (
+          <Button
+            size="small"
+            danger
+            loading={release.isPending && release.variables === row.orderNo}
+            onClick={() => {
+              Modal.confirm({
+                title: `${labels.release} · ${row.orderNo}`,
+                okText: labels.release,
+                cancelText: labels.cancel,
+                onOk: () => release.mutateAsync(row.orderNo),
+              });
+            }}
+          >
+            {labels.release}
+          </Button>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+  ];
+
+  const reservationTab = (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      {isManager && (
+        <Card title={labels.reservationTitle}>
+          <Space wrap>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 360 }}
+              placeholder={labels.chooseOrder}
+              value={reserveOrderNo}
+              onChange={setReserveOrderNo}
+              options={(reservableOrders.data ?? []).map((order) => ({
+                value: order.orderNo,
+                label: `${order.orderNo} · ${order.customerName} · ${order.status}`,
+              }))}
+            />
+            <Button
+              type="primary"
+              disabled={!reserveOrderNo}
+              loading={reserve.isPending}
+              onClick={() => reserveOrderNo && reserve.mutate(reserveOrderNo)}
+            >
+              {labels.reserve}
+            </Button>
+          </Space>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+            {labels.reserveHint}
+          </Typography.Paragraph>
+        </Card>
+      )}
+      <Card title={labels.tabReservations}>
+        <Table
+          rowKey="orderNo"
+          size="small"
+          loading={reservations.isLoading}
+          columns={reservationColumns}
+          dataSource={reservations.data ?? []}
+          pagination={{ pageSize: 10 }}
+          locale={{ emptyText: labels.empty }}
+        />
+      </Card>
+    </Space>
+  );
+
+  const reconcileColumns: ColumnsType<ReconcileRow> = [
+    { title: labels.discrepancy, dataIndex: 'type', width: 190 },
+    { title: labels.sku, dataIndex: 'skuId', width: 120 },
+    {
+      title: labels.stored,
+      dataIndex: 'stored',
+      width: 100,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: labels.expected,
+      dataIndex: 'expected',
+      width: 100,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: labels.difference,
+      dataIndex: 'delta',
+      width: 100,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: labels.onHand,
+      dataIndex: 'onHand',
+      width: 100,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: labels.location,
+      dataIndex: 'locationQty',
+      width: 110,
+      render: (value?: number) => value ?? '—',
+    },
+  ];
+
+  const reconcileTab = (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Card title={labels.reconciliationTitle}>
+        <Space wrap>
+          <Button
+            type="primary"
+            loading={reconcile.isPending && reconcile.variables === false}
+            onClick={() => reconcile.mutate(false)}
+          >
+            {labels.runReconcile}
+          </Button>
+          <Button
+            disabled={!reconcileResult || reconcileResult.discrepancies.length === 0}
+            loading={reconcile.isPending && reconcile.variables === true}
+            onClick={() => {
+              Modal.confirm({
+                title: labels.applyReconcile,
+                okText: labels.applyReconcile,
+                cancelText: labels.cancel,
+                onOk: () => reconcile.mutateAsync(true),
+              });
+            }}
+          >
+            {labels.applyReconcile}
+          </Button>
+        </Space>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+          {labels.reconciliationHint}
+        </Typography.Paragraph>
+        {reconcileResult && (
+          <Space size="large" style={{ marginTop: 16 }}>
+            <Statistic title={labels.reconcileChecked} value={reconcileResult.checked} />
+            <Statistic
+              title={labels.reconcileDiffs}
+              value={reconcileResult.discrepancies.length}
+            />
+            <Statistic title={labels.reconcileFixed} value={reconcileResult.fixed} />
+          </Space>
+        )}
+      </Card>
+      <Card title={labels.reconcileDiffs}>
+        <Table
+          rowKey={(row) => `${row.type}-${row.skuId}-${row.stored ?? ''}-${row.expected ?? ''}`}
+          size="small"
+          columns={reconcileColumns}
+          dataSource={reconcileResult?.discrepancies ?? []}
+          pagination={{ pageSize: 10 }}
+          locale={{
+            emptyText: reconcileResult ? labels.reconcileClean : labels.empty,
+          }}
+        />
+      </Card>
+    </Space>
+  );
+
   const tabItems = [
     { key: 'overview', label: labels.tabOverview, children: overviewTab },
     { key: 'inbound', label: labels.tabInbound, children: inboundTab },
@@ -862,6 +1345,10 @@ export function InventoryPage() {
     { key: 'cycle', label: labels.tabCycle, children: cycleTab },
     ...(adjustTab
       ? [{ key: 'adjust', label: labels.tabAdjust, children: adjustTab }]
+      : []),
+    { key: 'reservations', label: labels.tabReservations, children: reservationTab },
+    ...(isManager
+      ? [{ key: 'reconcile', label: labels.tabReconcile, children: reconcileTab }]
       : []),
     { key: 'movements', label: labels.tabMovements, children: movementsTab },
   ];

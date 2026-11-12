@@ -164,6 +164,11 @@ async function main() {
   const orderAfterHandover = await getDoc(doc(db, `orders/${orderNo}`));
   assert.equal(orderAfterHandover.get('status'), 'DISPATCHED');
 
+  // Short pick: the full SKU-002 reservation (3) must be released even though
+  // only 2 units were packaged/handed over. Inventory is read later as Manager.
+  const reservationAfterHandover = await getDoc(doc(db, `reservations/${orderNo}`));
+  assert.equal(reservationAfterHandover.get('status'), 'CONSUMED');
+
   const search = await call<Array<{ dispatchNo: string }>>('searchDispatches', {
     orderNo,
   });
@@ -183,9 +188,101 @@ async function main() {
   }
   assert.equal(duplicateHandoverCode, 'HANDOVER_ALREADY_COMPLETED');
 
+  // ---- Master data + reservation lifecycle + exception flows ----
+  await signOut(auth);
+  await login('manager@wms.local');
+
+  // Global reserved for SKU-002 was 12; the short pick consumed 2 but released
+  // the full reservation of 3, leaving the three other active reservations (9).
+  const sku002AfterHandover = await getDoc(doc(db, 'inventory/SKU-002'));
+  assert.equal(sku002AfterHandover.get('reserved'), 9);
+
+  await call('upsertSku', {
+    skuId: 'SKU-SMOKE',
+    name: 'Smoke SKU',
+    uom: 'EA',
+    active: true,
+  });
+  await call('upsertLocation', {
+    locationCode: 'LOC-SMOKE',
+    zone: 'SMOKE',
+    active: true,
+  });
+  await call('upsertLocation', {
+    locationCode: 'LOC-SMOKE-02',
+    zone: 'SMOKE',
+    active: true,
+  });
+
+  const reserveOrderNo = 'ORD-20261030-0006';
+  const reserved = await call<{ status: string }>('reserveOrder', {
+    orderNo: reserveOrderNo,
+  });
+  assert.equal(reserved.status, 'ACTIVE');
+  const sku003Reserved = await getDoc(doc(db, 'inventory/SKU-003'));
+  assert.equal(sku003Reserved.get('reserved'), 2);
+  assert.equal(sku003Reserved.get('available'), 28);
+  await call('releaseReservation', { orderNo: reserveOrderNo, reason: 'smoke release' });
+  const sku003Released = await getDoc(doc(db, 'inventory/SKU-003'));
+  assert.equal(sku003Released.get('reserved'), 0);
+  assert.equal(sku003Released.get('available'), 30);
+
+  const cancelled = await call<{ status: string; orderStatus: string }>('cancelDispatch', {
+    dispatchNo: 'DSP-20261030-0001',
+    version: 2,
+    reason: 'smoke cancel',
+  });
+  assert.equal(cancelled.status, 'CANCELLED');
+  assert.equal(cancelled.orderStatus, 'PACKED');
+  const order0004 = await getDoc(doc(db, 'orders/ORD-20261030-0004'));
+  assert.equal(order0004.get('status'), 'PACKED');
+
+  const returned = await call<{ status: string; orderStatus: string }>('createReturn', {
+    dispatchNo: dispatch.dispatchNo,
+    locationCode: 'RETURNS',
+    reason: 'smoke return',
+  });
+  assert.equal(returned.status, 'RETURNED');
+  assert.equal(returned.orderStatus, 'RETURNED');
+  const sku001AfterReturn = await getDoc(doc(db, 'inventory/SKU-001'));
+  const sku002AfterReturn = await getDoc(doc(db, 'inventory/SKU-002'));
+  assert.equal(sku001AfterReturn.get('onHand'), 100);
+  assert.equal(sku002AfterReturn.get('onHand'), 50);
+  const orderAfterReturn = await getDoc(doc(db, `orders/${orderNo}`));
+  assert.equal(orderAfterReturn.get('status'), 'RETURNED');
+
+  await signOut(auth);
+  await login('packer@wms.local');
+  const cancelPick = await call<{ status: string }>('cancelPickList', {
+    pickListNo: 'PL-20261030-0002',
+    version: 1,
+    reason: 'smoke cancel pick',
+  });
+  assert.equal(cancelPick.status, 'CANCELLED');
+  const order0006AfterCancel = await getDoc(doc(db, 'orders/ORD-20261030-0006'));
+  assert.equal(order0006AfterCancel.get('status'), 'ALLOCATED');
+
+  const voided = await call<{ status: string; orderStatus: string }>('voidPackage', {
+    packageNo: 'PKG-20261030-0001',
+    version: 1,
+    reason: 'smoke void',
+  });
+  assert.equal(voided.status, 'VOID');
+  assert.equal(voided.orderStatus, 'PICKED');
+  const package0001 = await getDoc(doc(db, 'packages/PKG-20261030-0001'));
+  assert.equal(package0001.get('status'), 'VOID');
+  const order0003 = await getDoc(doc(db, 'orders/ORD-20261030-0003'));
+  assert.equal(order0003.get('status'), 'PICKED');
+
   // ---- E: inventory operations ----
   await signOut(auth);
   await login('staff@wms.local');
+
+  // Staff must be able to use delivery tracking (search + rules reads).
+  const staffSearch = await call<Array<{ dispatchNo: string }>>('searchDispatches', {
+    dispatchNo: 'DSP-20261030-0002',
+  });
+  assert.equal(staffSearch.length, 1);
 
   const receiptNo = `INB-SMOKE-${Date.now()}`;
   const inbound = await call<{ receiptNo: string; onHand: number; idempotent: boolean }>(
@@ -215,6 +312,22 @@ async function main() {
     skuId: 'SKU-003',
     qty: 4,
     toLocationCode: 'LOC-C1',
+  });
+
+  const newSkuReceiptNo = `INB-SMOKE-NEW-${Date.now()}`;
+  const newSkuInbound = await call<{ onHand: number }>('receiveInbound', {
+    receiptNo: newSkuReceiptNo,
+    skuId: 'SKU-SMOKE',
+    qty: 3,
+    supplierName: 'Smoke Supplier',
+    locationCode: 'LOC-SMOKE',
+  });
+  assert.equal(newSkuInbound.onHand, 3);
+  await call('putAway', {
+    receiptNo: newSkuReceiptNo,
+    skuId: 'SKU-SMOKE',
+    qty: 2,
+    toLocationCode: 'LOC-SMOKE-02',
   });
 
   const countId = `CC-SMOKE-${Date.now()}`;
@@ -248,6 +361,28 @@ async function main() {
   const inventoryAfter = await getDoc(doc(db, 'inventory/SKU-003'));
   assert.equal(inventoryAfter.get('onHand'), 35);
   assert.equal(inventoryAfter.get('available'), 35);
+
+  // Reconciliation must be clean after all of the above flows.
+  const reconciliation = await call<{ discrepancies: unknown[] }>('reconcileInventory', {
+    apply: false,
+  });
+  assert.equal(reconciliation.discrepancies.length, 0);
+
+  // A manager adjustment that would push onHand below reserved must be blocked.
+  let negativeAvailableCode = '';
+  try {
+    await call('adjustStock', {
+      adjustmentId: `ADJ-NEG-${Date.now()}`,
+      skuId: 'SKU-001',
+      qtyDelta: -90,
+      reason: 'SYSTEM_CORRECTION',
+    });
+  } catch (error) {
+    negativeAvailableCode = String(
+      (error as { details?: { code?: string } }).details?.code ?? '',
+    );
+  }
+  assert.equal(negativeAvailableCode, 'INSUFFICIENT_AVAILABLE_STOCK');
 
   console.log('Smoke test passed:', {
     orderNo,

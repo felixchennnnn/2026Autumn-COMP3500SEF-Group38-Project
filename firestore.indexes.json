@@ -43,6 +43,23 @@
       ]
     },
     {
+      "collectionGroup": "dispatchOrders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "fleetId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "dispatchOrders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "fleetId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "fleets",
       "queryScope": "COLLECTION",
       "fields": [

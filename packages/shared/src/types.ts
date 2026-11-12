@@ -137,7 +137,55 @@ export interface ReservationDoc {
   orderNo: string;
   status: 'ACTIVE' | 'CONSUMED' | 'RELEASED';
   items: ReservationItem[];
+  reason?: string;
+  createdAt?: unknown;
   updatedAt?: unknown;
+  consumedAt?: unknown;
+  releasedAt?: unknown;
+}
+
+export interface SkuDoc {
+  skuId: string;
+  name: string;
+  barcode?: string;
+  uom: string;
+  weightKg?: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  reorderPoint?: number;
+  active: boolean;
+  version: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LocationDoc {
+  locationCode: string;
+  zone: string;
+  aisle?: string;
+  capacity?: number;
+  active: boolean;
+  version: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ReturnItem {
+  skuId: string;
+  qty: number;
+}
+
+export interface ReturnDoc {
+  returnNo: string;
+  dispatchNo: string;
+  orderNo: string;
+  locationCode: string;
+  items: ReturnItem[];
+  reason: string;
+  note?: string;
+  returnedBy: string;
+  returnedAt?: unknown;
 }
 
 export interface InboundReceiptDoc {

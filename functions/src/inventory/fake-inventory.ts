@@ -36,6 +36,7 @@ export class FakeInventoryPort implements InventoryPort {
       items.push({
         skuId,
         qty,
+        reservedQty: qty,
         beforeOnHand: current.onHand,
         beforeReserved: current.reserved,
         locations: [],
@@ -51,6 +52,7 @@ export class FakeInventoryPort implements InventoryPort {
       dispatchNo: input.dispatchNo,
       orderNo: input.orderNo,
       items,
+      releases: [],
     };
   }
 
@@ -59,7 +61,12 @@ export class FakeInventoryPort implements InventoryPort {
       const current = this.stock[item.skuId];
       if (!current) continue;
       current.onHand -= item.qty;
-      current.reserved -= item.qty;
+      current.reserved -= item.reservedQty;
+    }
+    for (const release of plan.releases) {
+      const current = this.stock[release.skuId];
+      if (!current) continue;
+      current.reserved -= release.qty;
     }
   }
 

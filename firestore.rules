@@ -58,11 +58,11 @@ service cloud.firestore {
     }
 
     match /packages/{packageNo} {
-      allow read: if isFulfillment();
+      allow read: if isFulfillment() || isStaff();
       allow write: if false;
 
       match /items/{itemId} {
-        allow read: if isFulfillment();
+        allow read: if isFulfillment() || isStaff();
         allow write: if false;
       }
     }
@@ -83,23 +83,16 @@ service cloud.firestore {
     }
 
     match /dispatchOrders/{dispatchNo} {
-      allow read: if isManager()
-        || isCoordinator()
-        || (isPacker() && resource.data.status in [
-              'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+      allow read: if isManager() || isCoordinator() || isStaff() || isPacker();
       allow write: if false;
 
       match /packages/{packageNo} {
-        allow read: if isManager() || isCoordinator()
-          || (isPacker() && get(/databases/$(database)/documents/dispatchOrders/$(dispatchNo)).data.status in [
-                'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+        allow read: if isManager() || isCoordinator() || isStaff() || isPacker();
         allow write: if false;
       }
 
       match /trackingEvents/{eventId} {
-        allow read: if isManager() || isCoordinator()
-          || (isPacker() && get(/databases/$(database)/documents/dispatchOrders/$(dispatchNo)).data.status in [
-                'HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION']);
+        allow read: if isManager() || isCoordinator() || isStaff() || isPacker();
         allow write: if false;
       }
     }
@@ -132,6 +125,23 @@ service cloud.firestore {
 
     match /auditLogs/{id} {
       allow read: if isManager();
+      allow write: if false;
+    }
+
+    // Master data — reads for all signed-in staff, writes via callables only.
+    match /skus/{skuId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /locations/{locationCode} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Returns are Manager/Coordinator read-only in the UI.
+    match /returns/{returnNo} {
+      allow read: if isManager() || isCoordinator();
       allow write: if false;
     }
 

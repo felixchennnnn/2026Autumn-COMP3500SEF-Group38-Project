@@ -25,7 +25,7 @@
 | 成員 | 負責模組 | 主要交付 | 本階段狀態 |
 | --- | --- | --- | --- |
 | **E** | 登入、使用者與權限、庫存 | 角色與 RBAC、`allowedUsers`、`InventoryPort`、庫存餘額／流水／保留／扣減 | 正式庫存模組與 UI 完成（入庫／上架／盤點審批／調整） |
-| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、17 支 callable、12 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E 完成 |
+| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、26 支 callable、14 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E、主檔、reservation、例外流程、標籤檢視完成 |
 | **G** | GitHub、CI、整合、部署 | repo 規範、CI、deploy workflow、Firebase 設定、契約測試 | 專案／Hosting／Firestore rules 已部署；Functions／Storage／Auth 待 Blaze |
 
 ### 1.1 不在本階段範圍
@@ -787,18 +787,49 @@
 | 4 HazMat／冷鏈 | 不支援 | ❌ out of scope |
 | 5.1 RBAC | custom claim＋rules | ✅ |
 
+### 7.7 2026-11-12 ｜ P1：主檔、reservation 生命週期、例外流程
+
+- **目標**：補齊 master data、reservation 建立／釋放／對帳，以及取消／作廢／退貨等補償流程。
+- **完成內容**：
+  - 新增 `skus`／`locations` 主檔與 `upsertSku`／`upsertLocation`、Manager 主檔頁；入庫／上架／盤點／調整改驗主檔。
+  - 新增 `reserveOrder`／`releaseReservation`／`reconcileInventory`；交接短揀時釋放完整 reservation，修正 `reserved` 殘留。
+  - 新增 `cancelPickList`／`cancelDispatch`／`voidPackage`／`createReturn`，含 package lock、訂單狀態補償、標籤刪除與退貨回補。
+  - `approveCycleCount`／`adjustStock` 阻擋 `available < 0`。
+  - 新增 InventoryPage 保留／對帳頁籤、MasterDataPage、Data Inspector 新頁籤、Pack／Dispatch 例外操作。
+  - Seed 擴充為 6 訂單、2 揀貨單、3 SKU、7 庫位；smoke／rules／E2E 擴充。
+- **驗證**：
+  - `npm run typecheck` 通過。
+  - `npm test`：5 files／46 tests。
+  - `npm run build` 成功。
+  - `npm run test:rules`：14／14。
+  - `npm run test:smoke`：主流程＋主檔＋reserve／release＋cancel／void／return 全綠；短揀後 SKU-002 `reserved=9`。
+  - `npm run test:e2e`：5／5。
+- **待辦**：
+  - 正式環境重新部署 26 支 Functions、rules／indexes，重跑 `seed:real`。
+  - 部分退貨、退貨檢驗、已交接取消派送單列為後續。
+
+### 7.8 2026-11-12 ｜ Manager 標籤檢視＋派送列表篩選
+
+- **完成內容**：
+  - 新增 `/manager/labels`：列出 labels、package／訂單／barcode 搜尋、重印次數、列印時間、派送單、PDF 下載；Storage rules 已允許 Manager 讀取。
+  - Seed 的 LABELED package 改用 `renderLabelPdf` 產生實際 PDF 並上傳 Storage emulator，Manager 可直接開啟。
+  - 派送列表改為 Firestore cursor 分頁（20 筆／頁），新增狀態、車隊、建立日期區間篩選與清除。
+  - `firestore.indexes.json` 新增 `fleetId + createdAt` 與 `status + fleetId + createdAt` 複合索引。
+  - E2E 擴充 Coordinator 派送列表篩選與 Manager 標籤頁驗證。
+- **驗證**：`npm run typecheck`、`npm test`（46）、`npm run build`、`npm run test:rules`（14）、`npm run test:smoke`、`npm run test:e2e`（5）全綠。
+
 ---
 
 ## 8. 測試與驗證總表
 
-| 測試 | 指令 | 結果（2026-11-11） | 備註 |
+| 測試 | 指令 | 結果（2026-11-12） | 備註 |
 | --- | --- | --- | --- |
-| Unit tests | `npm test` | 5 files／39 tests passed | state machine 8＋validators 15＋tracking 8＋inventory schema 6＋label PDF 2 |
+| Unit tests | `npm test` | 5 files／46 tests passed | state machine 11＋validators 15＋tracking 8＋inventory／master schemas 10＋label PDF 2 |
 | Typecheck | `npm run typecheck` | shared／functions／web 全部通過 |  |
-| Build | `npm run build` | 成功；functions 209.11 KB；web 已拆 chunk | firebase 592／antd 1,016／react 264／vendor 258／index 100 KB |
-| Rules tests | `npm run test:rules` | 10／10 passed | 含 E 庫存權限與 client 寫入拒絕 |
-| Smoke | `npm run test:smoke` | 全流程 passed | 含 PDF 上傳／下載、E 收貨→上架→盤點→核准→調整 |
-| Browser E2E | `npm run test:e2e` | 4／4 passed | Chromium；Packer／Staff／Coordinator／Tracking |
+| Build | `npm run build` | 成功；functions 255.94 KB；web 已拆 chunk | firebase 592／antd 1,029／react 264／vendor 259／index 127 KB |
+| Rules tests | `npm run test:rules` | 14／14 passed | 含 Staff 配送／主檔權限、client 寫入拒絕、退貨讀取 |
+| Smoke | `npm run test:smoke` | 全流程 passed | 含 PDF、master data、reserve／release、cancel／void／return、E 收貨→上架→盤點→核准→調整 |
+| Browser E2E | `npm run test:e2e` | 5／5 passed | Chromium；Packer／Staff／Coordinator 篩選／Manager 主檔／保留／標籤／Tracking |
 
 ---
 
@@ -808,10 +839,12 @@
 | --- | --- | --- | --- |
 | 標籤 PDF／Storage 上傳 | ✅ | 已產生 A6 PDF 並上傳；前端可下載 | 中文需設 `LABEL_FONT_PATH`（CJK 字型） |
 | Google Maps | ✅ 程式完成 | 需 `VITE_GOOGLE_MAPS_API_KEY` | 未設 key 時顯示提示，時間軸仍可用 |
-| Playwright E2E | ✅ | 4 個瀏覽器測試；CI 有 e2e job | 需 `npm run playwright:install` |
-| E 的正式 inventory | ✅ | `FirestoreInventoryPort` 已含 reservations／locations／movements | 維持 `planConsume`／`applyConsume` 契約 |
-| `assertReservation` | ✅ | 交接前驗證 reservation ACTIVE 與明細 | 無 reservation 會回 VALIDATION_ERROR |
-| 真實 Firebase 部署 | 🟡 部分完成 | 專案／Hosting／Firestore rules 已部署；Functions／Storage／Auth／seed 待 Blaze 與 Console | 依 docs/06 完成剩餘步驟 |
+| Playwright E2E | ✅ | 5 個瀏覽器測試；CI 有 e2e job | 需 `npm run playwright:install` |
+| E 的正式 inventory | ✅ | `FirestoreInventoryPort` 已含 reservations／locations／movements／短揀釋放 | 維持 `planConsume`／`applyConsume` 契約 |
+| `assertReservation`＋對帳 | ✅ | 交接前驗證 ACTIVE reservation；`reconcileInventory` 可修正 reserved／available | 庫位／onHand 差異只報告 |
+| Master data | ✅ | `skus`／`locations`＋Manager UI；入庫前需先建檔 | 舊資料需重跑 seed |
+| 例外流程 | ✅ | 取消揀貨／取消派送／作廢 package／全單退貨 | 部分退貨尚未支援 |
+| 真實 Firebase 部署 | 🟡 部分完成 | 正式環境仍為 17 支 Functions；P1 26 支需重新 deploy＋seed:real | 依 docs/06 完成剩餘步驟 |
 | Emulator Google 登入 | ❌ | 只能用 email／password | dev／prod 用真 Google |
 | Offline PDA | ❌ out of scope | SRS 2.3.3 未滿足 | 文件標示 Phase 2 |
 | App Check／rate limit／backup | ❌ | 生產安全不足 | Phase 4 |
@@ -829,8 +862,8 @@
 - [ ] `CODEOWNERS` 加上 E／G 真實 GitHub 帳號（目前只有 repo 擁有者 `@chenheungkuen-beep`）。
 - [x] 更新 `.firebaserc` 真實 project ID（`wms-phase1-prod`）。
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>。
-- [ ] Functions／Storage／Auth providers／`seed:real` 仍需 Blaze 與 Console 設定。
-- [x] 重跑 `npm test`（39）、`npm run typecheck`、`npm run build`、`npm run test:rules`（10）、`npm run test:smoke`、`npm run test:e2e`（4），結果已貼於 §8。
+- [ ] P1 26 支 Functions／rules／indexes 重新部署，並重跑 `seed:real`。
+- [x] 重跑 `npm test`（46）、`npm run typecheck`、`npm run build`、`npm run test:rules`（14）、`npm run test:smoke`、`npm run test:e2e`（5），結果已貼於 §8。
 - [ ] 補截圖：登入、揀貨、打包、PDF 標籤下載、建立派送、分配、交接、追蹤＋地圖、庫存作業、盤點審批、Manager 總覽、Data Inspector。
 - [x] 更新 `docs/07` 的狀態與 TODO。
 - [x] 確認沒有把未完成功能寫成已完成（外部部署與個人簽名仍標示待辦）。

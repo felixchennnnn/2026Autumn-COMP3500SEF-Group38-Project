@@ -1,8 +1,8 @@
 # 08 — WMS 系統使用手冊（User Guide）
 
 > 對象：組員、Demo 觀眾、接手的開發者。  
-> 版本：2026-11-11（React + Firebase 版）  
-> 目前狀態：**主流程與 E 庫存作業 UI 已完成**；Packer 揀貨／打包／正式 PDF 標籤、Coordinator 建立派送／分配／交接、Tracking 時間軸＋地圖（有 key 時）、Manager 統計與盤點審批、Staff 入庫／上架／盤點／調整均可用。完整流程已由 smoke 與 Playwright E2E 驗證。
+> 版本：2026-11-12（React + Firebase 版）  
+> 目前狀態：**主流程、E 庫存作業、主檔、reservation、例外流程與標籤檢視已完成**；Packer 揀貨／打包／PDF 標籤／取消／作廢、Coordinator 建立／取消派送／列表篩選、Manager 主檔／標籤／保留／對帳／退貨、Staff 入庫／上架／盤點／調整均可用。完整流程已由 smoke 與 Playwright E2E 驗證。
 
 ---
 
@@ -12,9 +12,9 @@ WMS（Warehouse Management System，倉庫管理系統）包含四個角色：
 
 | 角色 / Role | 中文 | English | 目前可用功能 |
 | --- | --- | --- | --- |
-| Packer | 揀貨員 | Packer | 登入、揀貨清單、開始／完成揀貨、打包、封箱、PDF 標籤下載／列印、配送查詢 |
-| Logistics Coordinator | 物流協調員 | Logistics Coordinator | 登入、PACKED 訂單、建立派送、分配承運商／車隊、確認交接、配送查詢 |
-| Warehouse Manager | 倉庫經理 | Warehouse Manager | 登入、營運總覽（真實統計）、派送明細、新增追蹤事件、Firestore 資料檢視、庫存總覽／盤點審批／庫存調整 |
+| Packer | 揀貨員 | Packer | 登入、揀貨清單、開始／完成／取消揀貨、打包、封箱、作廢包裝、PDF 標籤下載／列印、配送查詢 |
+| Logistics Coordinator | 物流協調員 | Logistics Coordinator | 登入、PACKED 訂單、建立／取消派送、分配承運商／車隊、確認交接、配送查詢 |
+| Warehouse Manager | 倉庫經理 | Warehouse Manager | 登入、營運總覽、派送明細、追蹤事件、SKU／庫位主檔、標籤檢視、保留／釋放／庫存對帳、退貨、盤點審批、庫存調整 |
 | Warehouse Staff | 倉庫員工 | Warehouse Staff | 登入、入庫收貨、上架、盤點、庫存總覽、配送查詢 |
 
 > 完整的「揀貨 → 打包 → 標籤 → 建立派送 → 分配 → 交接 → 查詢」流程已由後端 callable、`tests/integration/smoke.ts` 與前端 UI 接上；限制見 §10。
@@ -96,6 +96,7 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
    - 未揀足會自動計算短揀，必須選擇短揀原因（缺貨、損壞、遺失、庫位無貨、其他）
    - 送出後揀貨單 → `已完成 / Completed`，訂單 → `PICKED`
 6. 按 **前往打包 / Go to Packing** 進入打包頁。
+7. 若需要中止，對 `ASSIGNED`／`IN_PROGRESS` 的揀貨單按 **取消揀貨單 / Cancel Pick List**，必須填原因；`PICKING` 的訂單會回到 `ALLOCATED`。
 
 ### 4.1 打包與標籤
 
@@ -107,6 +108,9 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
    - 在標籤視窗按 **下載 PDF / Download PDF** 取得正式標籤；**列印標籤 / Print Label** 仍保留為瀏覽器列印備份。
    - 重印會遞增 `reprintCount`，PDF 內容相同但 footer 會記錄重印次數。
 5. 當所有已揀品項都封箱後，訂單狀態會自動變成 `PACKED`，Coordinator 即可建立派送。
+6. 若包裝有誤，可對 `OPEN`／`PACKED`／`LABELED` 包裝按 **作廢包裝 / Void Package**（必須填原因）：
+   - 系統會扣回 `packagedQty`／`packedQty`，必要時訂單回到 `PICKED`。
+   - 已標籤的包裝會刪除 label doc 與 Storage PDF；若包裝在有效派送單中則不可作廢。
 
 ---
 
@@ -122,7 +126,14 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 5. 在派送明細頁：
    - `CREATED`：分配承運商／車隊
    - `ASSIGNED`：輸入收貨人並 **確認交接**（可勾選差異並填寫說明）
+   - `CREATED`／`ASSIGNED`：可 **取消派送單 / Cancel Dispatch**（必須填原因）；系統會釋放 package lock、`activeDispatchByOrder`，訂單回到 `PACKED`，包裝可重新派送。
 6. 左側選單 → **派送單 / Dispatch Orders** 可查看全部派送單與狀態。
+7. 派送單列表支援：
+   - **狀態 / Status** 篩選
+   - **車隊 / Fleet** 篩選
+   - **建立日期 / Created At** 區間
+   - Firestore cursor **載入更多 / Load more**（每次 20 筆）
+   - **清除篩選 / Clear filters**
 
 ---
 
@@ -171,6 +182,9 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 | 承運商 / Carriers | 承運商 master data |
 | 車隊 / Fleets | 車隊、司機、啟用狀態 |
 | 交接紀錄 / Handovers | 收貨人、交接時間、差異 |
+| SKU 主檔 / SKUs | SKU、名稱、條碼、啟用狀態 |
+| 庫位主檔 / Locations | 庫位、區域、走道、容量 |
+| 退貨紀錄 / Returns | 派送單、訂單、退貨庫位、原因、時間 |
 | 稽核紀錄 / Audit Logs | 動作、實體、操作角色 |
 
 - 每頁有 **重新整理 / Refresh**
@@ -185,6 +199,14 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 
 ---
 
+### 7.4 主檔管理（Manager）
+
+- 左側選單 → **主檔管理 / Master Data**（`/manager/master-data`）
+- **SKU** 頁籤：SKU、名稱、條碼、單位、安全庫存、啟用狀態；可新增／編輯／停用。
+- **庫位** 頁籤：庫位代碼、區域、走道、容量、啟用狀態；可新增／編輯／停用。
+- 所有寫入走 `upsertSku`／`upsertLocation`，有 version 鎖與 barcode 唯一檢查。
+- 入庫／上架／盤點／調整只接受啟用中的 SKU 與庫位；新 SKU 需先在這裡建立。
+
 ### 7.5 庫存作業（Warehouse Staff／Manager）
 
 Staff 登入後首頁是 **庫存作業 / Inventory Operations**（`/inventory`），Manager 也可從左側選單進入。
@@ -196,11 +218,31 @@ Staff 登入後首頁是 **庫存作業 / Inventory Operations**（`/inventory`�
 | 上架 / Put-away | 選擇仍有剩餘量的收貨單，輸入數量與目標庫位；來源 `RECEIVING` 減少、目標庫位增加 |
 | 盤點 / Cycle Count | 輸入盤點單號、SKU、庫位、實盤數量；建立 PENDING 盤點單，不動庫存 |
 | 庫存調整 / Adjustment | 只有 Manager 可見；輸入正負調整量、原因與可選庫位，直接調整 onHand |
-| 異動紀錄 / Movements | 最近 40 筆 INBOUND／PUT_AWAY／DISPATCH／ADJUSTMENT |
+| 保留作業 / Reservations | 看 ACTIVE／CONSUMED／RELEASED；Manager 可對訂單建立／釋放保留 |
+| 庫存對帳 / Reconciliation | 只有 Manager 可見；比對 reserved／available 與 ACTIVE reservations、庫位總量與 onHand |
+| 異動紀錄 / Movements | 最近 40 筆 INBOUND／PUT_AWAY／RESERVATION／RESERVATION_RELEASE／DISPATCH／RETURN／ADJUSTMENT |
 
 - Manager 在盤點頁籤對 PENDING 單按 **核准 / Approve**：差額寫入 onHand 與庫位；按 **駁回 / Reject** 必須填原因。
 - 收貨單號與調整單號都有冪等保護：相同單號重送不會重複加庫存。
+- 盤點核准與庫存調整會阻擋 `available < 0`（`onHand < reserved`）。
+- 對帳的「套用修正」只修 `reserved`／`available`；`onHand` 與庫位差異只報告，需人工盤點／調整。
 - Seed 已提供 `INB-20261030-0001`（已上架）與 `CC-20261030-0001`（PENDING，可直接示範審批）。
+- 保留示範：`ORD-20261030-0006` 尚無 reservation，可在保留頁籤建立後再釋放。
+
+### 7.6 退貨（Manager）
+
+- 派送單明細頁在 `HANDED_OVER`／`IN_TRANSIT`／`DELIVERED`／`EXCEPTION` 時顯示 **建立退貨 / Create Return**。
+- 選退貨庫位、填原因（可加備註）→ 系統把該派送單所有 package 品項回補 onHand 與庫位，寫 `RETURN` movement。
+- 派送單 → `RETURNED`、訂單 → `RETURNED`，並建立 deterministic `returns/{dispatchNo}`（一張派送單只能退一次）。
+- 目前為 **全單退貨**；部分退貨留待後續。
+
+### 7.7 標籤檢視（Manager）
+
+- 左側選單 → **標籤檢視 / Package Labels**（`/manager/labels`）
+- 列出所有 `labels/{packageNo}`：包裝、訂單、barcode、包裝狀態、重印次數、列印時間、派送單。
+- 可用 package／訂單／barcode 搜尋。
+- 按 **開啟 PDF / Open PDF** 以 Storage 下載 URL 開啟正式 A6 PDF；若 label 尚未產生 PDF 或檔案不存在會提示。
+- Packer 仍從打包頁產生／重印；Manager 此頁為唯讀檢視。
 
 ---
 
@@ -222,8 +264,10 @@ npm run test:smoke
 5. 確認交接 → 庫存扣減（含 reservation 驗證）→ 訂單 `DISPATCHED`
 6. Tracking 查詢
 7. 重複交接 → `HANDOVER_ALREADY_COMPLETED`
-8. Staff 收貨 → 上架 → 送出盤點
-9. Manager 核准盤點 → 庫存調整 → 驗證 onHand
+8. Manager：建立 SKU／庫位主檔 → `reserveOrder`／`releaseReservation` → 取消派送單 → 全單退貨
+9. Packer：取消揀貨單 → 作廢 package
+10. Staff 收貨（含新 SKU）→ 上架 → 送出盤點
+11. Manager 核准盤點 → 庫存調整 → 驗證 onHand
 
 執行後資料會被改動；要重置：
 
@@ -238,16 +282,16 @@ npm run seed
 ```bash
 npm run typecheck
 npm test
-npm run test:rules      # 需 emulator；10 tests
-npm run test:smoke      # 需 emulator + seed；F＋E＋PDF
-npm run test:e2e        # emulators:exec + seed + Playwright（4 tests）
+npm run test:rules      # 需 emulator；14 tests
+npm run test:smoke      # 需 emulator + seed；F＋E＋PDF＋主檔＋例外
+npm run test:e2e        # emulators:exec + seed + Playwright（5 tests）
 npm run seed            # 重置 demo 資料
 ```
 
-- `test:rules`：Firestore rules 10 項測試（含 Staff 庫存讀取、Packer 禁止讀庫存）
-- `test:smoke`：完整 API 流程（含 PDF 下載與 E 收貨／上架／盤點／調整）
-- `test:e2e`：Packer、Staff 庫存、Coordinator、Tracking＋地圖 fallback
-- `seed`：重建 5 張訂單、5 個 package、2 張派送單、庫存／庫位／reservation／收貨／盤點與測試帳號
+- `test:rules`：Firestore rules 14 項測試（含 Staff 庫存／配送／主檔讀取、client 寫入拒絕）
+- `test:smoke`：完整 API 流程（PDF、master data、reserve／release、cancel／void／return、收貨／上架／盤點／調整）
+- `test:e2e`：Packer、Staff 庫存、Coordinator 派送列表篩選、Manager 主檔／保留／標籤、Tracking＋地圖 fallback
+- `seed`：重建 6 張訂單、2 張揀貨單、3 SKU／7 庫位、5 個 package、2 張派送單、庫存／reservation／收貨／盤點與測試帳號
 
 ---
 
@@ -265,9 +309,14 @@ npm run seed            # 重置 demo 資料
 | Tracking 詳情／時間軸 | 已接 UI |
 | Google Maps | ✅ 程式完成；需設 `VITE_GOOGLE_MAPS_API_KEY` |
 | Manager 營運統計 | 已接 Firestore count |
-| E 庫存作業 UI／API | ✅ 收貨、上架、盤點審批、調整、異動 |
+| E 庫存作業 UI／API | ✅ 收貨、上架、盤點審批、調整、異動、保留、對帳 |
+| SKU／庫位主檔 | ✅ Manager 可新增／編輯／停用；入庫前需先建立 |
+| 取消／作廢／退貨 | ✅ 取消揀貨、取消派送、作廢 package、全單退貨 |
+| 部分退貨 | ❌ 目前為全單退貨 |
 | Google 登入（emulator） | 不支援；請用 Email／Password |
-| 真 Firebase 部署／Google OAuth | 需 G 照 `docs/06` 建專案（程式與 workflow 已就緒） |
+| 真 Firebase 部署 | ✅ 已部署；P1 新增 callable 需重新 deploy 並重跑 `seed:real` |
+| 主檔缺失的舊資料 | 入庫／上架會回 `SKU_NOT_FOUND`／`LOCATION_NOT_FOUND`；重跑 seed 或補主檔 |
+| 對帳資料量 | 一次讀取全部 inventory／locations／reservations；大量資料需分批 |
 | Offline PDA | MVP 不支援 |
 | 生產環境安全 | App Check／rate limit／backup 尚未做 |
 

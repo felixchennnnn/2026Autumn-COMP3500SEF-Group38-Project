@@ -15,11 +15,21 @@ export interface ConsumeLocationPlan {
 
 export interface ConsumeItemPlan {
   skuId: string;
+  /** Quantity actually leaving the warehouse (packaged/consumed). */
   qty: number;
+  /** Full quantity reserved for this order for this SKU. */
+  reservedQty: number;
   beforeOnHand: number;
   beforeReserved: number;
   /** Physical bin balances to decrement (deterministic locationCode order). */
   locations: ConsumeLocationPlan[];
+}
+
+export interface ReservationReleasePlan {
+  skuId: string;
+  qty: number;
+  beforeOnHand: number;
+  beforeReserved: number;
 }
 
 export interface ConsumePlan {
@@ -27,6 +37,8 @@ export interface ConsumePlan {
   readonly dispatchNo: string;
   readonly orderNo: string;
   readonly items: readonly ConsumeItemPlan[];
+  /** Reserved quantities that are not being shipped (short picks). */
+  readonly releases: readonly ReservationReleasePlan[];
 }
 
 /**

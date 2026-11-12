@@ -2,6 +2,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import {
   addTrackingEventInput,
   assignCarrierFleetInput,
+  cancelDispatchInput,
   confirmHandoverInput,
   createDispatchInput,
   searchDispatchesInput,
@@ -11,15 +12,17 @@ import {
   type PackageStatus,
   type TrackingEventStatus,
 } from '../../shared/domain';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { db, dateKey, FieldValue, Timestamp } from '../../shared/firestore';
 import { appError } from '../../shared/app-error';
 import { mapDomainErrors } from '../../shared/map-domain-errors';
-import { requireRole } from '../../shared/roles';
+import { requireRole, requireRoleWithIdentity } from '../../shared/roles';
 import { assertVersion } from '../../shared/version';
 import { auditData } from '../../shared/audit';
 import { hashRequest } from '../../shared/idempotency';
 import { DomainError } from '../../core/domain-error';
 import { assertDispatchTransition } from '../../core/dispatch-state';
+import { assertOrderTransition } from '../../core/order-state';
 import { assertTrackingEventSemantics } from '../../core/tracking-state';
 import {
   assertFleetCarrier,
@@ -427,7 +430,13 @@ function toIso(value: unknown): string | null {
 }
 
 export const searchDispatches = onCall({ region: 'asia-east1' }, async (request) => {
-  requireRole(request, 'LOGISTICS_COORDINATOR', 'WAREHOUSE_MANAGER', 'PACKER');
+  requireRole(
+    request,
+    'LOGISTICS_COORDINATOR',
+    'WAREHOUSE_MANAGER',
+    'PACKER',
+    'WAREHOUSE_STAFF',
+  );
   const parsed = searchDispatchesInput.safeParse(request.data);
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
@@ -562,6 +571,138 @@ export const addTrackingEvent = onCall({ region: 'asia-east1' }, async (request)
       );
 
       return { data: { dispatchNo: input.dispatchNo, status: next } };
+    }),
+  );
+});
+
+/** Exception flow: cancel a dispatch before handover and release its package locks. */
+export const cancelDispatch = onCall({ region: 'asia-east1' }, async (request) => {
+  const { uid, role } = requireRoleWithIdentity(
+    request,
+    'LOGISTICS_COORDINATOR',
+    'WAREHOUSE_MANAGER',
+  );
+  const parsed = cancelDispatchInput.safeParse(request.data);
+  if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
+  const input = parsed.data;
+
+  return mapDomainErrors(async () =>
+    db.runTransaction(async (tx) => {
+      const dispatchRef = db.doc(`dispatchOrders/${input.dispatchNo}`);
+      const dispatchSnap = await tx.get(dispatchRef);
+      if (!dispatchSnap.exists) {
+        throw new DomainError('NOT_FOUND', { dispatchNo: input.dispatchNo });
+      }
+      const dispatch = dispatchSnap.data() as {
+        orderNo: string;
+        status: DispatchStatus;
+        version: number;
+      };
+      assertVersion(dispatch.version, input.version);
+      assertDispatchTransition(dispatch.status, 'CANCELLED');
+
+      const packageLinksSnap = await tx.get(
+        dispatchRef.collection('packages').where('active', '==', true),
+      );
+      const packageLocks: DocumentReference[] = [];
+      for (const link of packageLinksSnap.docs) {
+        const lockRef = db.doc(`packageDispatchLocks/${link.id}`);
+        const lockSnap = await tx.get(lockRef);
+        if (lockSnap.exists && lockSnap.get('dispatchNo') !== input.dispatchNo) {
+          throw new DomainError('INVALID_STATE', {
+            reason: 'PACKAGE_LOCK_MISMATCH',
+            packageNo: link.id,
+            dispatchNo: lockSnap.get('dispatchNo'),
+          });
+        }
+        packageLocks.push(lockRef);
+      }
+
+      const orderRef = db.doc(`orders/${dispatch.orderNo}`);
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: dispatch.orderNo });
+      const orderStatus = orderSnap.get('status') as OrderStatus;
+      assertOrderTransition(orderStatus, 'PACKED');
+
+      const activeRef = db.doc(`activeDispatchByOrder/${dispatch.orderNo}`);
+      const activeSnap = await tx.get(activeRef);
+      if (activeSnap.exists && activeSnap.get('dispatchNo') !== input.dispatchNo) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'ACTIVE_DISPATCH_MISMATCH',
+          orderNo: dispatch.orderNo,
+          dispatchNo: activeSnap.get('dispatchNo'),
+        });
+      }
+
+      for (const link of packageLinksSnap.docs) {
+        tx.update(link.ref, {
+          active: false,
+          cancelledAt: FieldValue.serverTimestamp(),
+        });
+      }
+      for (const lockRef of packageLocks) {
+        tx.set(
+          lockRef,
+          {
+            active: false,
+            cancelledAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+      tx.set(
+        activeRef,
+        {
+          active: false,
+          cancelledAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      const nextVersion = input.version + 1;
+      tx.update(dispatchRef, {
+        status: 'CANCELLED',
+        cancelReason: input.reason.trim(),
+        cancelledAt: FieldValue.serverTimestamp(),
+        cancelledBy: uid,
+        version: nextVersion,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(orderRef, {
+        status: 'PACKED',
+        version: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.create(
+        db.collection('auditLogs').doc(),
+        auditData({
+          actorUid: uid,
+          actorRole: role,
+          action: 'DISPATCH_CANCELLED',
+          entityType: 'dispatchOrder',
+          entityId: input.dispatchNo,
+          before: { status: dispatch.status, version: input.version },
+          after: {
+            status: 'CANCELLED',
+            version: nextVersion,
+            reason: input.reason.trim(),
+            orderStatus: 'PACKED',
+            packageNos: packageLinksSnap.docs.map((doc) => doc.id),
+          },
+          requestId: requestId(request),
+        }),
+      );
+
+      return {
+        data: {
+          dispatchNo: input.dispatchNo,
+          status: 'CANCELLED' as const,
+          orderStatus: 'PACKED' as const,
+          version: nextVersion,
+        },
+      };
     }),
   );
 });

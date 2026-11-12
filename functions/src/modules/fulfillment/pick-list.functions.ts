@@ -1,5 +1,6 @@
 import { onCall } from 'firebase-functions/v2/https';
 import {
+  cancelPickListInput,
   completePickListInput,
   startPickListInput,
   type OrderStatus,
@@ -220,6 +221,92 @@ export const completePickList = onCall({ region: 'asia-east1' }, async (request)
           status: 'COMPLETED' as const,
           orderStatus: 'PICKED' as const,
           hasShortage,
+        },
+      };
+    }),
+  );
+});
+
+/** Exception flow: cancel an assigned/in-progress pick list before completion. */
+export const cancelPickList = onCall({ region: 'asia-east1' }, async (request) => {
+  const uid = requireRole(request, 'PACKER');
+  const parsed = cancelPickListInput.safeParse(request.data);
+  if (!parsed.success) {
+    throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
+  }
+  const input = parsed.data;
+
+  return mapDomainErrors(async () =>
+    db.runTransaction(async (tx) => {
+      const pickListRef = db.doc(`pickLists/${input.pickListNo}`);
+      const pickListSnap = await tx.get(pickListRef);
+      if (!pickListSnap.exists) {
+        throw new DomainError('NOT_FOUND', { pickListNo: input.pickListNo });
+      }
+      const pickList = pickListSnap.data() as {
+        orderNo: string;
+        assigneeId: string;
+        status: PickListStatus;
+        version: number;
+      };
+      if (pickList.assigneeId !== uid) throw new DomainError('FORBIDDEN');
+      assertVersion(pickList.version, input.version);
+      assertPickListTransition(pickList.status, 'CANCELLED');
+
+      const orderRef = db.doc(`orders/${pickList.orderNo}`);
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: pickList.orderNo });
+      const order = orderSnap.data() as { status: OrderStatus };
+
+      let nextOrderStatus: OrderStatus = order.status;
+      if (order.status === 'PICKING') {
+        assertOrderTransition(order.status, 'ALLOCATED');
+        nextOrderStatus = 'ALLOCATED';
+      } else if (order.status !== 'ALLOCATED') {
+        throw new DomainError('INVALID_STATE', { currentStatus: order.status });
+      }
+
+      const nextVersion = input.version + 1;
+      tx.update(pickListRef, {
+        status: 'CANCELLED',
+        cancelReason: input.reason.trim(),
+        cancelledAt: FieldValue.serverTimestamp(),
+        cancelledBy: uid,
+        version: nextVersion,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      if (nextOrderStatus !== order.status) {
+        tx.update(orderRef, {
+          status: nextOrderStatus,
+          version: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      tx.create(
+        db.collection('auditLogs').doc(),
+        auditData({
+          actorUid: uid,
+          actorRole: 'PACKER',
+          action: 'PICK_LIST_CANCELLED',
+          entityType: 'pickList',
+          entityId: input.pickListNo,
+          before: { status: pickList.status, version: input.version },
+          after: {
+            status: 'CANCELLED',
+            version: nextVersion,
+            orderStatus: nextOrderStatus,
+            reason: input.reason.trim(),
+          },
+          requestId: requestId(request),
+        }),
+      );
+
+      return {
+        data: {
+          pickListNo: input.pickListNo,
+          status: 'CANCELLED' as const,
+          orderStatus: nextOrderStatus,
+          version: nextVersion,
         },
       };
     }),

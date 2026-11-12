@@ -16,6 +16,7 @@ import {
   Descriptions,
   Form,
   Input,
+  Modal,
   Select,
   Space,
   Table,
@@ -53,6 +54,22 @@ interface DispatchInfo {
 interface DispatchPackageRow {
   packageNo: string;
   status: string;
+  totalQty: number;
+  items: { skuId: string; qty: number }[];
+}
+
+interface ReturnInfo {
+  returnNo: string;
+  locationCode: string;
+  reason: string;
+  note?: string;
+  items: { skuId: string; qty: number }[];
+  returnedAt?: unknown;
+}
+
+interface LocationOption {
+  value: string;
+  label: string;
 }
 
 interface TrackingEventRow {
@@ -107,12 +124,45 @@ async function fetchDispatchPackages(dispatchNo: string): Promise<DispatchPackag
   const rows: DispatchPackageRow[] = [];
   for (const link of links.docs) {
     const pkg = await getDoc(doc(db, 'packages', link.id));
+    const itemSnap = await getDocs(collection(db, 'packages', link.id, 'items'));
+    const items = itemSnap.docs.map((item) => ({
+      skuId: String(item.get('orderItemId') ?? item.id),
+      qty: Number(item.get('qty') ?? 0),
+    }));
     rows.push({
       packageNo: link.id,
       status: pkg.exists() ? String(pkg.get('status') ?? '') : '—',
+      totalQty: items.reduce((sum, item) => sum + item.qty, 0),
+      items,
     });
   }
   return rows.sort((a, b) => a.packageNo.localeCompare(b.packageNo));
+}
+
+async function fetchReturn(dispatchNo: string): Promise<ReturnInfo | null> {
+  const snap = await getDoc(doc(db, 'returns', dispatchNo));
+  if (!snap.exists()) return null;
+  return {
+    returnNo: String(snap.get('returnNo') ?? dispatchNo),
+    locationCode: String(snap.get('locationCode') ?? ''),
+    reason: String(snap.get('reason') ?? ''),
+    note: (snap.get('note') as string | null) ?? undefined,
+    items: Array.isArray(snap.get('items'))
+      ? (snap.get('items') as { skuId: string; qty: number }[])
+      : [],
+    returnedAt: snap.get('returnedAt'),
+  };
+}
+
+async function fetchReturnLocations(): Promise<LocationOption[]> {
+  const snap = await getDocs(collection(db, 'locations'));
+  return snap.docs
+    .filter((item) => item.get('active') === true && item.id !== 'RECEIVING')
+    .map((item) => ({
+      value: item.id,
+      label: `${item.id} · ${String(item.get('zone') ?? '')}`,
+    }))
+    .sort((a, b) => a.value.localeCompare(b.value));
 }
 
 async function fetchTrackingEvents(dispatchNo: string): Promise<TrackingEventRow[]> {
@@ -191,9 +241,12 @@ export function DispatchDetailPage() {
   const { role } = useAuth();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [assignForm] = Form.useForm<AssignValues>();
   const [handoverForm] = Form.useForm<HandoverValues>();
   const [eventForm] = Form.useForm<EventValues>();
+  const [cancelForm] = Form.useForm<{ reason: string }>();
+  const [returnForm] = Form.useForm<{ locationCode: string; reason: string; note?: string }>();
   const handoverIdempotencyKey = useRef(newIdempotencyKey('handover'));
 
   const isCoordinator = role === 'LOGISTICS_COORDINATOR';
@@ -223,6 +276,18 @@ export function DispatchDetailPage() {
     enabled: Boolean(dispatchNo),
   });
 
+  const returnInfo = useQuery({
+    queryKey: ['dispatchReturn', dispatchNo],
+    queryFn: () => fetchReturn(dispatchNo!),
+    enabled: Boolean(dispatchNo),
+  });
+
+  const returnLocations = useQuery({
+    queryKey: ['returnLocations'],
+    queryFn: fetchReturnLocations,
+    enabled: isManager,
+  });
+
   const carriers = useQuery({
     queryKey: ['carriers'],
     queryFn: fetchCarriers,
@@ -240,7 +305,10 @@ export function DispatchDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['dispatchPackages', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatchTrackingEvents', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatchHandover', dispatchNo] });
+    void queryClient.invalidateQueries({ queryKey: ['dispatchReturn', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatches'] });
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    void queryClient.invalidateQueries({ queryKey: ['reservations'] });
   }
 
   const assign = useMutation({
@@ -310,6 +378,41 @@ export function DispatchDetailPage() {
       setActionError(error instanceof Error ? error.message : t('dispatch.detail.loadError')),
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: (input: { dispatchNo: string; version: number; reason: string }) =>
+      callFunction<typeof input, { dispatchNo: string; status: string }>(
+        'cancelDispatch',
+        input,
+      ),
+    onSuccess: () => {
+      setActionError(null);
+      setCancelOpen(false);
+      cancelForm.resetFields();
+      message.success(t('dispatch.cancel.success'));
+      invalidateAll();
+    },
+    onError: (error) =>
+      setActionError(error instanceof Error ? error.message : t('dispatch.cancel.error')),
+  });
+
+  const returnMutation = useMutation({
+    mutationFn: (input: {
+      dispatchNo: string;
+      locationCode: string;
+      reason: string;
+      note?: string;
+    }) =>
+      callFunction<typeof input, { dispatchNo: string; status: string }>('createReturn', input),
+    onSuccess: () => {
+      setActionError(null);
+      returnForm.resetFields();
+      message.success(t('dispatch.return.success'));
+      invalidateAll();
+    },
+    onError: (error) =>
+      setActionError(error instanceof Error ? error.message : t('dispatch.return.error')),
+  });
+
   async function submitAssign() {
     if (!dispatch.data) return;
     let values: AssignValues;
@@ -366,11 +469,21 @@ export function DispatchDetailPage() {
   }
 
   const packageColumns: ColumnsType<DispatchPackageRow> = [
-    { title: t('dispatch.detail.packageNo'), dataIndex: 'packageNo' },
+    { title: t('dispatch.detail.packageNo'), dataIndex: 'packageNo', width: 180 },
     {
       title: t('dispatch.detail.packageStatus'),
       dataIndex: 'status',
+      width: 140,
       render: (status: string) => <Tag>{statusLabel(language, status)}</Tag>,
+    },
+    { title: t('dispatch.detail.packageQty'), dataIndex: 'totalQty', width: 100 },
+    {
+      title: t('dispatch.detail.packageItems'),
+      dataIndex: 'items',
+      render: (items: DispatchPackageRow['items']) =>
+        items.length > 0
+          ? items.map((item) => `${item.skuId} × ${item.qty}`).join(', ')
+          : '—',
     },
   ];
 
@@ -425,7 +538,17 @@ export function DispatchDetailPage() {
       )}
 
       {info && (
-        <Card title={t('dispatch.detail.overviewTitle')}>
+        <Card
+          title={t('dispatch.detail.overviewTitle')}
+          extra={
+            (isCoordinator || isManager) &&
+            (info.status === 'CREATED' || info.status === 'ASSIGNED') ? (
+              <Button danger onClick={() => setCancelOpen(true)}>
+                {t('dispatch.action.cancel')}
+              </Button>
+            ) : null
+          }
+        >
           <Descriptions column={2} size="small">
             <Descriptions.Item label={t('dispatch.col.dispatchNo')}>{info.dispatchNo}</Descriptions.Item>
             <Descriptions.Item label={t('dispatch.col.orderNo')}>{info.orderNo}</Descriptions.Item>
@@ -577,6 +700,82 @@ export function DispatchDetailPage() {
         </Card>
       )}
 
+      {isManager &&
+        info &&
+        !returnInfo.data &&
+        ['HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION'].includes(info.status) && (
+          <Card title={t('dispatch.return.title')}>
+            <Form
+              form={returnForm}
+              layout="vertical"
+              onFinish={(values) =>
+                returnMutation.mutate({
+                  dispatchNo: info.dispatchNo,
+                  locationCode: values.locationCode,
+                  reason: values.reason.trim(),
+                  ...(values.note?.trim() ? { note: values.note.trim() } : {}),
+                })
+              }
+            >
+              <Typography.Paragraph type="secondary">
+                {t('dispatch.return.hint')}
+              </Typography.Paragraph>
+              <Space size="large" wrap align="start">
+                <Form.Item
+                  name="locationCode"
+                  label={t('dispatch.return.location')}
+                  rules={[{ required: true }]}
+                  style={{ minWidth: 240 }}
+                >
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    options={returnLocations.data ?? []}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="reason"
+                  label={t('dispatch.return.reason')}
+                  rules={[{ required: true }]}
+                  style={{ minWidth: 320 }}
+                >
+                  <Input />
+                </Form.Item>
+              </Space>
+              <Form.Item name="note" label={t('dispatch.return.note')}>
+                <Input.TextArea rows={2} maxLength={500} />
+              </Form.Item>
+              <Button type="primary" danger loading={returnMutation.isPending} htmlType="submit">
+                {t('dispatch.return.submit')}
+              </Button>
+            </Form>
+          </Card>
+        )}
+
+      {returnInfo.data && (
+        <Card title={t('dispatch.return.infoTitle')}>
+          <Descriptions column={2} size="small">
+            <Descriptions.Item label={t('dispatch.return.location')}>
+              {returnInfo.data.locationCode}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.return.returnedAt')}>
+              {formatDateTime(returnInfo.data.returnedAt, language)}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.return.reason')}>
+              {returnInfo.data.reason}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.return.items')}>
+              {returnInfo.data.items.length > 0
+                ? returnInfo.data.items.map((item) => `${item.skuId} × ${item.qty}`).join(', ')
+                : t('common.dash')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.return.note')} span={2}>
+              {returnInfo.data.note ?? t('common.dash')}
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      )}
+
       <Card title={t('dispatch.detail.timelineTitle')}>
         {timelineItems.length > 0 ? (
           <Timeline items={timelineItems} />
@@ -616,6 +815,44 @@ export function DispatchDetailPage() {
           </Form>
         </Card>
       )}
+
+      <Modal
+        title={`${t('dispatch.action.cancel')} · ${dispatchNo ?? ''}`}
+        open={cancelOpen}
+        onCancel={() => {
+          setCancelOpen(false);
+          cancelForm.resetFields();
+        }}
+        onOk={() => cancelForm.submit()}
+        okText={t('dispatch.action.cancel')}
+        cancelText={t('common.cancel')}
+        confirmLoading={cancelMutation.isPending}
+        okButtonProps={{ danger: true }}
+      >
+        <Typography.Paragraph type="secondary">
+          {t('dispatch.cancel.hint')}
+        </Typography.Paragraph>
+        <Form
+          form={cancelForm}
+          layout="vertical"
+          onFinish={(values) => {
+            if (!info) return;
+            cancelMutation.mutate({
+              dispatchNo: info.dispatchNo,
+              version: info.version,
+              reason: values.reason.trim(),
+            });
+          }}
+        >
+          <Form.Item
+            name="reason"
+            label={t('dispatch.cancel.reason')}
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea rows={3} maxLength={500} showCount />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Space>
   );
 }

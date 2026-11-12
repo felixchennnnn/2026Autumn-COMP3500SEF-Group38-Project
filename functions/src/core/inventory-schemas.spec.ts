@@ -3,8 +3,17 @@ import {
   addTrackingEventInput,
   adjustStockInput,
   approveCycleCountInput,
+  cancelDispatchInput,
+  cancelPickListInput,
+  createReturnInput,
   putAwayInput,
   receiveInboundInput,
+  reconcileInventoryInput,
+  releaseReservationInput,
+  reserveOrderInput,
+  upsertLocationInput,
+  upsertSkuInput,
+  voidPackageInput,
 } from '../shared/domain';
 
 describe('inventory request schemas', () => {
@@ -75,6 +84,65 @@ describe('inventory request schemas', () => {
         skuId: 'SKU-001',
         qtyDelta: -3,
         reason: 'DAMAGED',
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe('master data schemas', () => {
+  it('accepts a SKU master record and requires a name', () => {
+    expect(
+      upsertSkuInput.safeParse({ skuId: 'SKU-001', name: 'Item One' }).success,
+    ).toBe(true);
+    expect(upsertSkuInput.safeParse({ skuId: 'SKU-001' }).success).toBe(false);
+    expect(
+      upsertSkuInput.safeParse({
+        skuId: 'SKU-001',
+        name: 'Item One',
+        active: false,
+        version: 2,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts a location master record and requires a zone', () => {
+    expect(
+      upsertLocationInput.safeParse({ locationCode: 'LOC-A1', zone: 'A' }).success,
+    ).toBe(true);
+    expect(
+      upsertLocationInput.safeParse({ locationCode: 'LOC-A1' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('reservation and exception schemas', () => {
+  it('requires an order for reserve/release', () => {
+    expect(reserveOrderInput.safeParse({ orderNo: 'ORD-1' }).success).toBe(true);
+    expect(reserveOrderInput.safeParse({}).success).toBe(false);
+    expect(releaseReservationInput.safeParse({ orderNo: 'ORD-1' }).success).toBe(true);
+    expect(reconcileInventoryInput.safeParse({}).success).toBe(true);
+  });
+
+  it('requires a reason for cancel/void/return', () => {
+    expect(
+      cancelPickListInput.safeParse({ pickListNo: 'PL-1', version: 1 }).success,
+    ).toBe(false);
+    expect(
+      cancelPickListInput.safeParse({
+        pickListNo: 'PL-1',
+        version: 1,
+        reason: 'wrong pick',
+      }).success,
+    ).toBe(true);
+    expect(cancelDispatchInput.safeParse({ dispatchNo: 'DSP-1', version: 1 }).success).toBe(
+      false,
+    );
+    expect(voidPackageInput.safeParse({ packageNo: 'PKG-1', version: 1 }).success).toBe(false);
+    expect(
+      createReturnInput.safeParse({
+        dispatchNo: 'DSP-1',
+        locationCode: 'RETURNS',
+        reason: 'customer return',
       }).success,
     ).toBe(true);
   });
