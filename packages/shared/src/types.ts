@@ -22,6 +22,8 @@ export interface OrderDoc {
   orderNo: string;
   status: OrderStatus;
   customerName: string;
+  /** De-identified destination printed on package labels. */
+  destination?: string;
   warehouseId: string;
   hasShortage: boolean;
   version: number;
@@ -184,6 +186,7 @@ export interface ReturnDoc {
   items: ReturnItem[];
   reason: string;
   note?: string;
+  fullyReturned?: boolean;
   returnedBy: string;
   returnedAt?: unknown;
 }

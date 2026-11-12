@@ -10,21 +10,50 @@ import { appError } from '../../shared/app-error';
 import { mapDomainErrors } from '../../shared/map-domain-errors';
 import { requireRoleWithIdentity } from '../../shared/roles';
 import { auditData } from '../../shared/audit';
+import { hashRequest } from '../../shared/idempotency';
 import { requireActiveLocation } from '../../shared/master-data';
 import { DomainError } from '../../core/domain-error';
 import { assertDispatchTransition } from '../../core/dispatch-state';
 import { assertOrderTransition } from '../../core/order-state';
+
+const RETURNABLE_DISPATCH_STATUSES: DispatchStatus[] = [
+  'HANDED_OVER',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'EXCEPTION',
+  'RETURNED',
+];
+const RETURNABLE_ORDER_STATUSES: OrderStatus[] = ['DISPATCHED', 'DELIVERED', 'RETURNED'];
 
 function requestId(request: Parameters<typeof requireRoleWithIdentity>[0]): string | undefined {
   const value = request.rawRequest?.headers?.['x-request-id'];
   return typeof value === 'string' ? value : undefined;
 }
 
+function addQty(map: Map<string, number>, skuId: string, qty: number): void {
+  map.set(skuId, (map.get(skuId) ?? 0) + qty);
+}
+
+function parseReturnItems(raw: unknown): { skuId: string; qty: number }[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new DomainError('VALIDATION_ERROR', { message: '退貨紀錄沒有品項' });
+  }
+  return (raw as { skuId?: unknown; qty?: unknown }[]).map((item) => {
+    const skuId = String(item.skuId ?? '');
+    const qty = Number(item.qty ?? 0);
+    if (!skuId || !Number.isInteger(qty) || qty <= 0) {
+      throw new DomainError('VALIDATION_ERROR', { message: '退貨紀錄品項格式錯誤' });
+    }
+    return { skuId, qty };
+  });
+}
+
 /**
- * Exception flow: return every package of a handed-over dispatch back to stock.
+ * Exception flow: return some or all dispatched quantities.
  *
- * MVP scope: one full-dispatch return, deterministic by dispatchNo. Partial
- * returns are intentionally left for a later phase.
+ * Each call creates a deterministic `returns/{returnNo}` document. Cumulative
+ * returned quantities are capped by the dispatched package contents. Dispatch
+ * and order only move to RETURNED when every dispatched unit has been returned.
  */
 export const createReturn = onCall({ region: 'asia-east1' }, async (request) => {
   const { uid, role } = requireRoleWithIdentity(request, 'WAREHOUSE_MANAGER');
@@ -34,9 +63,13 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
-      const returnRef = db.doc(`returns/${input.dispatchNo}`);
+      const requestHash = hashRequest(input);
+      const returnRef = db.doc(`returns/${input.returnNo}`);
       const returnSnap = await tx.get(returnRef);
       if (returnSnap.exists) {
+        if (returnSnap.get('requestHash') !== requestHash) {
+          throw new DomainError('IDEMPOTENCY_KEY_REUSED', { returnNo: input.returnNo });
+        }
         return { data: returnSnap.get('response') };
       }
 
@@ -50,15 +83,35 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         status: DispatchStatus;
         version: number;
       };
-      assertDispatchTransition(dispatch.status, 'RETURNED');
+      if (!RETURNABLE_DISPATCH_STATUSES.includes(dispatch.status)) {
+        throw new DomainError('INVALID_STATE', {
+          currentStatus: dispatch.status,
+          reason: 'DISPATCH_NOT_RETURNABLE',
+        });
+      }
 
       const orderRef = db.doc(`orders/${dispatch.orderNo}`);
       const orderSnap = await tx.get(orderRef);
       if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: dispatch.orderNo });
       const orderStatus = orderSnap.get('status') as OrderStatus;
-      assertOrderTransition(orderStatus, 'RETURNED');
+      if (!RETURNABLE_ORDER_STATUSES.includes(orderStatus)) {
+        throw new DomainError('INVALID_STATE', {
+          currentStatus: orderStatus,
+          reason: 'ORDER_NOT_RETURNABLE',
+        });
+      }
 
-      const location = await requireActiveLocation(tx, input.locationCode);
+      await requireActiveLocation(tx, input.locationCode);
+
+      const previousReturnsSnap = await tx.get(
+        db.collection('returns').where('dispatchNo', '==', input.dispatchNo),
+      );
+      const returnedBySku = new Map<string, number>();
+      for (const doc of previousReturnsSnap.docs) {
+        for (const item of parseReturnItems(doc.get('items'))) {
+          addQty(returnedBySku, item.skuId, item.qty);
+        }
+      }
 
       const packageLinksSnap = await tx.get(
         dispatchRef.collection('packages').where('active', '==', true),
@@ -70,7 +123,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         });
       }
 
-      const totals = new Map<string, number>();
+      const dispatchedBySku = new Map<string, number>();
       for (const link of packageLinksSnap.docs) {
         const packageRef = db.doc(`packages/${link.id}`);
         const packageSnap = await tx.get(packageRef);
@@ -85,15 +138,49 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
               orderItemId: item.id,
             });
           }
-          totals.set(item.id, (totals.get(item.id) ?? 0) + qty);
+          addQty(dispatchedBySku, item.id, qty);
         }
       }
-      if (totals.size === 0) {
+      if (dispatchedBySku.size === 0) {
         throw new DomainError('INVALID_STATE', {
           reason: 'NO_RETURN_ITEMS',
           dispatchNo: input.dispatchNo,
         });
       }
+
+      const requestedBySku = new Map<string, number>();
+      for (const item of input.items) {
+        const dispatchedQty = dispatchedBySku.get(item.skuId);
+        if (!dispatchedQty) {
+          throw new DomainError('VALIDATION_ERROR', {
+            message: '退貨 SKU 不在派送單中',
+            skuId: item.skuId,
+          });
+        }
+        const returnedQty = returnedBySku.get(item.skuId) ?? 0;
+        const remaining = dispatchedQty - returnedQty;
+        if (item.qty > remaining) {
+          throw new DomainError('VALIDATION_ERROR', {
+            message: '退貨數量超過未退數量',
+            skuId: item.skuId,
+            requested: item.qty,
+            remaining,
+          });
+        }
+        addQty(requestedBySku, item.skuId, item.qty);
+      }
+
+      const requestedItems = Array.from(requestedBySku, ([skuId, qty]) => ({ skuId, qty }));
+      const totalDispatched = Array.from(dispatchedBySku.values()).reduce(
+        (sum, qty) => sum + qty,
+        0,
+      );
+      const totalReturnedBefore = Array.from(returnedBySku.values()).reduce(
+        (sum, qty) => sum + qty,
+        0,
+      );
+      const totalRequested = requestedItems.reduce((sum, item) => sum + item.qty, 0);
+      const fullyReturned = totalReturnedBefore + totalRequested === totalDispatched;
 
       const inventoryPlans: {
         skuId: string;
@@ -104,19 +191,22 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         locationRef: DocumentReference;
       }[] = [];
 
-      for (const [skuId, qty] of totals) {
-        const inventoryRef = db.doc(`inventory/${skuId}`);
+      for (const item of requestedItems) {
+        const inventoryRef = db.doc(`inventory/${item.skuId}`);
         const inventorySnap = await tx.get(inventoryRef);
         if (!inventorySnap.exists) {
-          throw new DomainError('NOT_FOUND', { skuId, reason: 'INVENTORY_NOT_FOUND' });
+          throw new DomainError('NOT_FOUND', {
+            skuId: item.skuId,
+            reason: 'INVENTORY_NOT_FOUND',
+          });
         }
         const locationRef = db.doc(
-          `inventoryLocations/${skuId}__${input.locationCode}`,
+          `inventoryLocations/${item.skuId}__${input.locationCode}`,
         );
         const locationSnap = await tx.get(locationRef);
         inventoryPlans.push({
-          skuId,
-          qty,
+          skuId: item.skuId,
+          qty: item.qty,
           onHand: Number(inventorySnap.get('onHand') ?? 0),
           reserved: Number(inventorySnap.get('reserved') ?? 0),
           locationQty: locationSnap.exists ? Number(locationSnap.get('qty') ?? 0) : 0,
@@ -147,7 +237,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
           type: 'RETURN',
           qty: plan.qty,
           refType: 'return',
-          refId: input.dispatchNo,
+          refId: input.returnNo,
           orderNo: dispatch.orderNo,
           before: {
             onHand: plan.onHand,
@@ -164,39 +254,63 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         });
       }
 
+      const remaining = Array.from(dispatchedBySku, ([skuId, qty]) => {
+        const returned = (returnedBySku.get(skuId) ?? 0) + (requestedBySku.get(skuId) ?? 0);
+        return { skuId, qty: Math.max(0, qty - returned) };
+      }).filter((item) => item.qty > 0);
+
       const response = {
+        returnNo: input.returnNo,
         dispatchNo: input.dispatchNo,
         orderNo: dispatch.orderNo,
-        status: 'RETURNED',
-        orderStatus: 'RETURNED',
-        locationCode: input.locationCode,
-        items: Array.from(totals, ([skuId, qty]) => ({ skuId, qty })),
+        status: fullyReturned ? 'RETURNED' : dispatch.status,
+        orderStatus: fullyReturned ? 'RETURNED' : orderStatus,
+        fullyReturned,
+        items: requestedItems,
+        remaining,
       };
 
       tx.create(returnRef, {
-        returnNo: input.dispatchNo,
+        returnNo: input.returnNo,
         dispatchNo: input.dispatchNo,
         orderNo: dispatch.orderNo,
         locationCode: input.locationCode,
-        locationZone: location.zone,
-        items: response.items,
+        items: requestedItems,
         reason: input.reason.trim(),
         note: input.note?.trim() || null,
+        fullyReturned,
         returnedBy: uid,
         returnedAt: FieldValue.serverTimestamp(),
+        requestHash,
         response,
       });
+
       tx.update(dispatchRef, {
-        status: 'RETURNED',
-        returnedAt: FieldValue.serverTimestamp(),
-        version: FieldValue.increment(1),
+        hasReturns: true,
+        lastReturnAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+        ...(fullyReturned
+          ? {
+              status: 'RETURNED',
+              returnedAt: FieldValue.serverTimestamp(),
+              version: FieldValue.increment(1),
+            }
+          : {}),
       });
-      tx.update(orderRef, {
-        status: 'RETURNED',
-        version: FieldValue.increment(1),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (fullyReturned) {
+        if (dispatch.status !== 'RETURNED') {
+          assertDispatchTransition(dispatch.status, 'RETURNED');
+        }
+        if (orderStatus !== 'RETURNED') {
+          assertOrderTransition(orderStatus, 'RETURNED');
+        }
+        tx.update(orderRef, {
+          status: 'RETURNED',
+          version: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
       tx.create(
         db.collection('auditLogs').doc(),
         auditData({
@@ -207,10 +321,11 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
           entityId: input.dispatchNo,
           before: { dispatchStatus: dispatch.status, orderStatus },
           after: {
-            dispatchStatus: 'RETURNED',
-            orderStatus: 'RETURNED',
-            locationCode: input.locationCode,
-            items: response.items,
+            dispatchStatus: fullyReturned ? 'RETURNED' : dispatch.status,
+            orderStatus: fullyReturned ? 'RETURNED' : orderStatus,
+            returnNo: input.returnNo,
+            items: requestedItems,
+            fullyReturned,
             reason: input.reason.trim(),
           },
           requestId: requestId(request),

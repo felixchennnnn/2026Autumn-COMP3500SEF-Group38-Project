@@ -25,7 +25,7 @@
 | 成員 | 負責模組 | 主要交付 | 本階段狀態 |
 | --- | --- | --- | --- |
 | **E** | 登入、使用者與權限、庫存 | 角色與 RBAC、`allowedUsers`、`InventoryPort`、庫存餘額／流水／保留／扣減 | 正式庫存模組與 UI 完成（入庫／上架／盤點審批／調整） |
-| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、26 支 callable、14 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E、主檔、reservation、例外流程、標籤檢視完成 |
+| **F** | 訂單、揀貨、打包、派送、配送查詢 | 狀態機、27 支 callable、14 個頁面、seed、smoke、E2E、文件 | 主流程、PDF、Maps、E2E、主檔、reservation、例外流程、標籤檢視、草稿、部分退貨完成 |
 | **G** | GitHub、CI、整合、部署 | repo 規範、CI、deploy workflow、Firebase 設定、契約測試 | 專案／Hosting／Firestore rules 已部署；Functions／Storage／Auth 待 Blaze |
 
 ### 1.1 不在本階段範圍
@@ -818,16 +818,33 @@
   - E2E 擴充 Coordinator 派送列表篩選與 Manager 標籤頁驗證。
 - **驗證**：`npm run typecheck`、`npm test`（46）、`npm run build`、`npm run test:rules`（14）、`npm run test:smoke`、`npm run test:e2e`（5）全綠。
 
+### 7.9 2026-11-12 ｜ 揀貨草稿、部分退貨、標籤 PDF 補欄位
+
+- **完成內容**：
+  - 新增 `savePickListDraft` 與 `pickLists/{pickListNo}/drafts/{uid}`；Packer 可儲存／恢復草稿，完成或取消時刪除；rules 限制只能讀自己的草稿。
+  - `createReturn` 改為部分退貨：`returns/{returnNo}`、累計已退量、不得超退；全部退完才把派送單／訂單轉 `RETURNED`。DispatchDetailPage 新增逐 SKU 退貨數量與退貨歷史。
+  - 標籤 PDF 新增 `dispatchNo`、去識別化目的地；`generateLabel` 讀 active dispatch／order destination，seed 的派送標籤也帶 dispatchNo。
+  - Seed 的 LABELED package 會產生實際 PDF；`orders` 增加 `destination`。
+- **驗證**：
+  - `npm run typecheck` 通過。
+  - `npm test`：5 files／47 tests。
+  - `npm run build` 成功。
+  - `npm run test:rules`：16／16。
+  - `npm run test:smoke`：含 draft save/delete、partial＋full return、reconcile 全綠。
+  - `npm run test:e2e`：5／5。
+- **待辦**：
+  - 正式環境重新部署 27 支 Functions／rules／indexes；`seed:real` 尚缺 ADC。
+
 ---
 
 ## 8. 測試與驗證總表
 
 | 測試 | 指令 | 結果（2026-11-12） | 備註 |
 | --- | --- | --- | --- |
-| Unit tests | `npm test` | 5 files／46 tests passed | state machine 11＋validators 15＋tracking 8＋inventory／master schemas 10＋label PDF 2 |
+| Unit tests | `npm test` | 5 files／47 tests passed | state machine 11＋validators 15＋tracking 8＋inventory／master schemas 11＋label PDF 2 |
 | Typecheck | `npm run typecheck` | shared／functions／web 全部通過 |  |
-| Build | `npm run build` | 成功；functions 255.94 KB；web 已拆 chunk | firebase 592／antd 1,029／react 264／vendor 259／index 127 KB |
-| Rules tests | `npm run test:rules` | 14／14 passed | 含 Staff 配送／主檔權限、client 寫入拒絕、退貨讀取 |
+| Build | `npm run build` | 成功；functions 264.17 KB；web 已拆 chunk | firebase 594／antd 1,029／react 264／vendor 259／index 141 KB |
+| Rules tests | `npm run test:rules` | 16／16 passed | 含 Staff 配送／主檔權限、Packer 草稿、client 寫入拒絕、退貨讀取 |
 | Smoke | `npm run test:smoke` | 全流程 passed | 含 PDF、master data、reserve／release、cancel／void／return、E 收貨→上架→盤點→核准→調整 |
 | Browser E2E | `npm run test:e2e` | 5／5 passed | Chromium；Packer／Staff／Coordinator 篩選／Manager 主檔／保留／標籤／Tracking |
 
@@ -843,8 +860,10 @@
 | E 的正式 inventory | ✅ | `FirestoreInventoryPort` 已含 reservations／locations／movements／短揀釋放 | 維持 `planConsume`／`applyConsume` 契約 |
 | `assertReservation`＋對帳 | ✅ | 交接前驗證 ACTIVE reservation；`reconcileInventory` 可修正 reserved／available | 庫位／onHand 差異只報告 |
 | Master data | ✅ | `skus`／`locations`＋Manager UI；入庫前需先建檔 | 舊資料需重跑 seed |
-| 例外流程 | ✅ | 取消揀貨／取消派送／作廢 package／全單退貨 | 部分退貨尚未支援 |
-| 真實 Firebase 部署 | 🟡 部分完成 | 正式環境仍為 17 支 Functions；P1 26 支需重新 deploy＋seed:real | 依 docs/06 完成剩餘步驟 |
+| 例外流程 | ✅ | 取消揀貨／取消派送／作廢 package／部分／全單退貨 | 退貨檢驗／報廢尚未支援 |
+| 揀貨草稿 | ✅ | 儲存／恢復；完成或取消時清除 | rules 限定本人 |
+| 標籤 PDF 欄位 | ✅ | dispatchNo／去識別化目的地 | 中文仍需 CJK 字型 |
+| 真實 Firebase 部署 | 🟡 部分完成 | 27 支 Functions／rules／indexes 已部署；`seed:real` 缺 ADC | 設定 service account 後重跑 seed |
 | Emulator Google 登入 | ❌ | 只能用 email／password | dev／prod 用真 Google |
 | Offline PDA | ❌ out of scope | SRS 2.3.3 未滿足 | 文件標示 Phase 2 |
 | App Check／rate limit／backup | ❌ | 生產安全不足 | Phase 4 |
@@ -862,8 +881,9 @@
 - [ ] `CODEOWNERS` 加上 E／G 真實 GitHub 帳號（目前只有 repo 擁有者 `@chenheungkuen-beep`）。
 - [x] 更新 `.firebaserc` 真實 project ID（`wms-phase1-prod`）。
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>。
-- [ ] P1 26 支 Functions／rules／indexes 重新部署，並重跑 `seed:real`。
-- [x] 重跑 `npm test`（46）、`npm run typecheck`、`npm run build`、`npm run test:rules`（14）、`npm run test:smoke`、`npm run test:e2e`（5），結果已貼於 §8。
+- [x] P1 27 支 Functions／rules／indexes 已部署。
+- [ ] `seed:real` 仍待 ADC／service account 後執行。
+- [x] 重跑 `npm test`（47）、`npm run typecheck`、`npm run build`、`npm run test:rules`（16）、`npm run test:smoke`、`npm run test:e2e`（5），結果已貼於 §8。
 - [ ] 補截圖：登入、揀貨、打包、PDF 標籤下載、建立派送、分配、交接、追蹤＋地圖、庫存作業、盤點審批、Manager 總覽、Data Inspector。
 - [x] 更新 `docs/07` 的狀態與 TODO。
 - [x] 確認沒有把未完成功能寫成已完成（外部部署與個人簽名仍標示待辦）。

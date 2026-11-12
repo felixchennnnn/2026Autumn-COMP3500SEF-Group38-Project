@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -6,6 +6,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
 } from 'firebase/firestore';
 import {
   Alert,
@@ -16,6 +18,7 @@ import {
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -54,17 +57,26 @@ interface DispatchInfo {
 interface DispatchPackageRow {
   packageNo: string;
   status: string;
+  active: boolean;
   totalQty: number;
   items: { skuId: string; qty: number }[];
 }
 
-interface ReturnInfo {
+interface ReturnRow {
   returnNo: string;
   locationCode: string;
   reason: string;
   note?: string;
   items: { skuId: string; qty: number }[];
+  fullyReturned: boolean;
   returnedAt?: unknown;
+}
+
+interface RemainingRow {
+  skuId: string;
+  dispatchedQty: number;
+  returnedQty: number;
+  remainingQty: number;
 }
 
 interface LocationOption {
@@ -132,6 +144,7 @@ async function fetchDispatchPackages(dispatchNo: string): Promise<DispatchPackag
     rows.push({
       packageNo: link.id,
       status: pkg.exists() ? String(pkg.get('status') ?? '') : '—',
+      active: link.get('active') === true,
       totalQty: items.reduce((sum, item) => sum + item.qty, 0),
       items,
     });
@@ -139,19 +152,26 @@ async function fetchDispatchPackages(dispatchNo: string): Promise<DispatchPackag
   return rows.sort((a, b) => a.packageNo.localeCompare(b.packageNo));
 }
 
-async function fetchReturn(dispatchNo: string): Promise<ReturnInfo | null> {
-  const snap = await getDoc(doc(db, 'returns', dispatchNo));
-  if (!snap.exists()) return null;
-  return {
-    returnNo: String(snap.get('returnNo') ?? dispatchNo),
-    locationCode: String(snap.get('locationCode') ?? ''),
-    reason: String(snap.get('reason') ?? ''),
-    note: (snap.get('note') as string | null) ?? undefined,
-    items: Array.isArray(snap.get('items'))
-      ? (snap.get('items') as { skuId: string; qty: number }[])
-      : [],
-    returnedAt: snap.get('returnedAt'),
-  };
+async function fetchReturns(dispatchNo: string): Promise<ReturnRow[]> {
+  const snap = await getDocs(
+    query(collection(db, 'returns'), where('dispatchNo', '==', dispatchNo)),
+  );
+  return snap.docs
+    .map((item) => ({
+      returnNo: String(item.get('returnNo') ?? item.id),
+      locationCode: String(item.get('locationCode') ?? ''),
+      reason: String(item.get('reason') ?? ''),
+      note: (item.get('note') as string | null) ?? undefined,
+      items: Array.isArray(item.get('items'))
+        ? (item.get('items') as { skuId: string; qty: number }[])
+        : [],
+      fullyReturned: Boolean(item.get('fullyReturned')),
+      returnedAt: item.get('returnedAt'),
+    }))
+    .sort(
+      (a, b) =>
+        (toDate(a.returnedAt)?.getTime() ?? 0) - (toDate(b.returnedAt)?.getTime() ?? 0),
+    );
 }
 
 async function fetchReturnLocations(): Promise<LocationOption[]> {
@@ -247,7 +267,9 @@ export function DispatchDetailPage() {
   const [eventForm] = Form.useForm<EventValues>();
   const [cancelForm] = Form.useForm<{ reason: string }>();
   const [returnForm] = Form.useForm<{ locationCode: string; reason: string; note?: string }>();
+  const [returnQty, setReturnQty] = useState<Record<string, number>>({});
   const handoverIdempotencyKey = useRef(newIdempotencyKey('handover'));
+  const returnNoRef = useRef(newIdempotencyKey('return'));
 
   const isCoordinator = role === 'LOGISTICS_COORDINATOR';
   const isManager = role === 'WAREHOUSE_MANAGER';
@@ -276,9 +298,9 @@ export function DispatchDetailPage() {
     enabled: Boolean(dispatchNo),
   });
 
-  const returnInfo = useQuery({
-    queryKey: ['dispatchReturn', dispatchNo],
-    queryFn: () => fetchReturn(dispatchNo!),
+  const returns = useQuery({
+    queryKey: ['dispatchReturns', dispatchNo],
+    queryFn: () => fetchReturns(dispatchNo!),
     enabled: Boolean(dispatchNo),
   });
 
@@ -305,7 +327,7 @@ export function DispatchDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['dispatchPackages', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatchTrackingEvents', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatchHandover', dispatchNo] });
-    void queryClient.invalidateQueries({ queryKey: ['dispatchReturn', dispatchNo] });
+    void queryClient.invalidateQueries({ queryKey: ['dispatchReturns', dispatchNo] });
     void queryClient.invalidateQueries({ queryKey: ['dispatches'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['reservations'] });
@@ -397,8 +419,10 @@ export function DispatchDetailPage() {
 
   const returnMutation = useMutation({
     mutationFn: (input: {
+      returnNo: string;
       dispatchNo: string;
       locationCode: string;
+      items: { skuId: string; qty: number }[];
       reason: string;
       note?: string;
     }) =>
@@ -406,6 +430,8 @@ export function DispatchDetailPage() {
     onSuccess: () => {
       setActionError(null);
       returnForm.resetFields();
+      setReturnQty({});
+      returnNoRef.current = newIdempotencyKey('return');
       message.success(t('dispatch.return.success'));
       invalidateAll();
     },
@@ -487,11 +513,93 @@ export function DispatchDetailPage() {
     },
   ];
 
+  const remainingColumns: ColumnsType<RemainingRow> = [
+    { title: t('common.sku'), dataIndex: 'skuId', width: 140 },
+    { title: t('dispatch.return.dispatchedQty'), dataIndex: 'dispatchedQty', width: 110 },
+    { title: t('dispatch.return.returnedQty'), dataIndex: 'returnedQty', width: 110 },
+    { title: t('dispatch.return.remainingQty'), dataIndex: 'remainingQty', width: 110 },
+    {
+      title: t('dispatch.return.returnQty'),
+      key: 'returnQty',
+      width: 140,
+      render: (_, row) => (
+        <InputNumber
+          min={0}
+          max={row.remainingQty}
+          precision={0}
+          value={returnQty[row.skuId] ?? 0}
+          onChange={(value) =>
+            setReturnQty((prev) => ({
+              ...prev,
+              [row.skuId]: typeof value === 'number' ? Math.trunc(value) : 0,
+            }))
+          }
+          style={{ width: '100%' }}
+        />
+      ),
+    },
+  ];
+
+  const returnColumns: ColumnsType<ReturnRow> = [
+    { title: t('dispatch.return.returnNo'), dataIndex: 'returnNo', width: 200 },
+    {
+      title: t('dispatch.return.items'),
+      dataIndex: 'items',
+      render: (items: ReturnRow['items']) =>
+        items.length > 0 ? items.map((item) => `${item.skuId} × ${item.qty}`).join(', ') : '—',
+    },
+    { title: t('dispatch.return.location'), dataIndex: 'locationCode', width: 140 },
+    { title: t('dispatch.return.reason'), dataIndex: 'reason' },
+    {
+      title: t('dispatch.return.status'),
+      dataIndex: 'fullyReturned',
+      width: 150,
+      render: (fullyReturned: boolean) => (
+        <Tag color={fullyReturned ? 'green' : 'orange'}>
+          {fullyReturned ? t('dispatch.return.full') : t('dispatch.return.partial')}
+        </Tag>
+      ),
+    },
+    {
+      title: t('dispatch.return.returnedAt'),
+      dataIndex: 'returnedAt',
+      width: 190,
+      render: (value: unknown) => formatDateTime(value, language),
+    },
+  ];
+
   const watchedCarrierId = Form.useWatch('carrierId', assignForm);
   const hasDiscrepancy = Form.useWatch('hasDiscrepancy', handoverForm);
   const availableFleets = (fleets.data ?? []).filter(
     (fleet) => !watchedCarrierId || fleet.carrierId === watchedCarrierId,
   );
+
+  const remainingRows = useMemo<RemainingRow[]>(() => {
+    const dispatched = new Map<string, number>();
+    for (const pkg of packages.data ?? []) {
+      if (!pkg.active) continue;
+      for (const item of pkg.items) {
+        dispatched.set(item.skuId, (dispatched.get(item.skuId) ?? 0) + item.qty);
+      }
+    }
+    const returned = new Map<string, number>();
+    for (const row of returns.data ?? []) {
+      for (const item of row.items) {
+        returned.set(item.skuId, (returned.get(item.skuId) ?? 0) + item.qty);
+      }
+    }
+    return Array.from(dispatched, ([skuId, dispatchedQty]) => {
+      const returnedQty = returned.get(skuId) ?? 0;
+      return {
+        skuId,
+        dispatchedQty,
+        returnedQty,
+        remainingQty: Math.max(0, dispatchedQty - returnedQty),
+      };
+    })
+      .filter((row) => row.remainingQty > 0)
+      .sort((a, b) => a.skuId.localeCompare(b.skuId));
+  }, [packages.data, returns.data]);
 
   if (!dispatchNo) {
     return <Alert type="error" showIcon message={t('dispatch.detail.notFound')} />;
@@ -702,24 +810,44 @@ export function DispatchDetailPage() {
 
       {isManager &&
         info &&
-        !returnInfo.data &&
-        ['HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION'].includes(info.status) && (
+        remainingRows.length > 0 &&
+        ['HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION', 'RETURNED'].includes(
+          info.status,
+        ) && (
           <Card title={t('dispatch.return.title')}>
             <Form
               form={returnForm}
               layout="vertical"
-              onFinish={(values) =>
+              onFinish={(values) => {
+                const items = Object.entries(returnQty)
+                  .filter(([, qty]) => qty > 0)
+                  .map(([skuId, qty]) => ({ skuId, qty }));
+                if (items.length === 0) {
+                  setActionError(t('dispatch.return.selectItems'));
+                  return;
+                }
                 returnMutation.mutate({
+                  returnNo: returnNoRef.current,
                   dispatchNo: info.dispatchNo,
                   locationCode: values.locationCode,
+                  items,
                   reason: values.reason.trim(),
                   ...(values.note?.trim() ? { note: values.note.trim() } : {}),
-                })
-              }
+                });
+              }}
             >
               <Typography.Paragraph type="secondary">
                 {t('dispatch.return.hint')}
               </Typography.Paragraph>
+              <Table
+                rowKey="skuId"
+                size="small"
+                columns={remainingColumns}
+                dataSource={remainingRows}
+                pagination={false}
+                locale={{ emptyText: t('dispatch.return.noneRemaining') }}
+                style={{ marginBottom: 16 }}
+              />
               <Space size="large" wrap align="start">
                 <Form.Item
                   name="locationCode"
@@ -752,27 +880,15 @@ export function DispatchDetailPage() {
           </Card>
         )}
 
-      {returnInfo.data && (
-        <Card title={t('dispatch.return.infoTitle')}>
-          <Descriptions column={2} size="small">
-            <Descriptions.Item label={t('dispatch.return.location')}>
-              {returnInfo.data.locationCode}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('dispatch.return.returnedAt')}>
-              {formatDateTime(returnInfo.data.returnedAt, language)}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('dispatch.return.reason')}>
-              {returnInfo.data.reason}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('dispatch.return.items')}>
-              {returnInfo.data.items.length > 0
-                ? returnInfo.data.items.map((item) => `${item.skuId} × ${item.qty}`).join(', ')
-                : t('common.dash')}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('dispatch.return.note')} span={2}>
-              {returnInfo.data.note ?? t('common.dash')}
-            </Descriptions.Item>
-          </Descriptions>
+      {returns.data && returns.data.length > 0 && (
+        <Card title={t('dispatch.return.historyTitle')}>
+          <Table
+            rowKey="returnNo"
+            size="small"
+            columns={returnColumns}
+            dataSource={returns.data}
+            pagination={false}
+          />
         </Card>
       )}
 

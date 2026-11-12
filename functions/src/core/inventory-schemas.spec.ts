@@ -11,6 +11,7 @@ import {
   reconcileInventoryInput,
   releaseReservationInput,
   reserveOrderInput,
+  savePickListDraftInput,
   upsertLocationInput,
   upsertSkuInput,
   voidPackageInput,
@@ -140,11 +141,49 @@ describe('reservation and exception schemas', () => {
     expect(voidPackageInput.safeParse({ packageNo: 'PKG-1', version: 1 }).success).toBe(false);
     expect(
       createReturnInput.safeParse({
+        returnNo: 'RET-1',
         dispatchNo: 'DSP-1',
         locationCode: 'RETURNS',
         reason: 'customer return',
+        items: [{ skuId: 'SKU-001', qty: 1 }],
       }).success,
     ).toBe(true);
+    expect(
+      createReturnInput.safeParse({
+        returnNo: 'RET-1',
+        dispatchNo: 'DSP-1',
+        locationCode: 'RETURNS',
+        reason: 'customer return',
+        items: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      createReturnInput.safeParse({
+        returnNo: 'RET-1',
+        dispatchNo: 'DSP-1',
+        locationCode: 'RETURNS',
+        reason: 'customer return',
+        items: [
+          { skuId: 'SKU-001', qty: 1 },
+          { skuId: 'SKU-001', qty: 2 },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates pick list draft items', () => {
+    expect(
+      savePickListDraftInput.safeParse({
+        pickListNo: 'PL-1',
+        items: [{ itemId: 'SKU-001_LOC-A1', pickedQty: 2 }],
+      }).success,
+    ).toBe(true);
+    expect(
+      savePickListDraftInput.safeParse({
+        pickListNo: 'PL-1',
+        items: [{ itemId: 'SKU-001_LOC-A1', pickedQty: -1 }],
+      }).success,
+    ).toBe(false);
   });
 });
 

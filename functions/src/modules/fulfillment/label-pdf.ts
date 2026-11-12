@@ -5,6 +5,8 @@ export interface LabelPdfInput {
   packageNo: string;
   orderNo: string;
   customerName: string;
+  dispatchNo?: string | null;
+  destination?: string | null;
   itemCount: number;
   totalQty: number;
   reprintCount: number;
@@ -75,30 +77,58 @@ export async function renderLabelPdf(input: LabelPdfInput): Promise<Buffer> {
     .fillColor('#000000')
     .text(input.packageNo, margin, doc.y, { width: width - margin * 2, align: 'center' });
 
-  doc.moveDown(0.8);
-  const rowY = doc.y;
-  doc.font('Helvetica').fontSize(9).fillColor('#333333');
-  doc.text('Order', margin, rowY, { continued: false });
-  doc.font('Helvetica-Bold').text(input.orderNo, margin + 52, rowY, {
-    width: width - margin * 2 - 52,
-  });
-  doc.moveDown(0.35);
-  const customerY = doc.y;
-  doc.font('Helvetica').text('Customer', margin, customerY);
-  doc.font('Helvetica-Bold').text(input.customerName || '-', margin + 52, customerY, {
-    width: width - margin * 2 - 52,
-    ellipsis: true,
-  });
-  doc.moveDown(0.35);
-  const qtyY = doc.y;
-  doc.font('Helvetica').text('Contents', margin, qtyY);
-  doc
-    .font('Helvetica-Bold')
-    .text(`${input.itemCount} line(s) / ${input.totalQty} unit(s)`, margin + 52, qtyY, {
-      width: width - margin * 2 - 52,
-    });
+  doc.moveDown(0.6);
+  const infoY = doc.y;
+  const rowH = 14;
+  const leftValueX = margin + 52;
+  const rightLabelX = width / 2;
+  const rightValueX = width / 2 + 58;
+  const leftValueWidth = width / 2 - leftValueX - 8;
+  const rightValueWidth = width - margin - rightValueX;
 
-  const barcodeY = qtyY + 30;
+  const infoRow = (
+    y: number,
+    leftLabel: string,
+    leftValue: string,
+    rightLabel?: string,
+    rightValue?: string,
+  ) => {
+    doc.font('Helvetica').fontSize(8).fillColor('#333333');
+    doc.text(leftLabel, margin, y, { width: 48, lineBreak: false });
+    doc
+      .font('Helvetica-Bold')
+      .text(leftValue || '-', leftValueX, y, {
+        width: leftValueWidth,
+        ellipsis: true,
+        lineBreak: false,
+      });
+    if (rightLabel) {
+      doc.font('Helvetica').text(rightLabel, rightLabelX, y, { width: 54, lineBreak: false });
+      doc
+        .font('Helvetica-Bold')
+        .text(rightValue || '-', rightValueX, y, {
+          width: rightValueWidth,
+          ellipsis: true,
+          lineBreak: false,
+        });
+    }
+  };
+
+  infoRow(infoY, 'Order', input.orderNo, 'Dispatch', input.dispatchNo ?? '-');
+  infoRow(
+    infoY + rowH,
+    'Customer',
+    input.customerName,
+    'Destination',
+    input.destination ?? '-',
+  );
+  infoRow(
+    infoY + rowH * 2,
+    'Contents',
+    `${input.itemCount} line(s) / ${input.totalQty} unit(s)`,
+  );
+
+  const barcodeY = infoY + rowH * 3 + 8;
   doc.image(barcodePng, margin, barcodeY, { width: 168, height: 62 });
   doc.image(qrPng, width - margin - 78, barcodeY - 2, { width: 78, height: 78 });
 

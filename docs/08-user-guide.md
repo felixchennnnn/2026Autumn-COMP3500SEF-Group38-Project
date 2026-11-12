@@ -95,6 +95,7 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 5. 按 **完成揀貨 / Complete Picking**，逐行輸入實際揀貨數量：
    - 未揀足會自動計算短揀，必須選擇短揀原因（缺貨、損壞、遺失、庫位無貨、其他）
    - 送出後揀貨單 → `已完成 / Completed`，訂單 → `PICKED`
+   - 可按 **儲存草稿 / Save Draft** 保存目前輸入；下次開啟會自動載入，完成或取消時清除。
 6. 按 **前往打包 / Go to Packing** 進入打包頁。
 7. 若需要中止，對 `ASSIGNED`／`IN_PROGRESS` 的揀貨單按 **取消揀貨單 / Cancel Pick List**，必須填原因；`PICKING` 的訂單會回到 `ALLOCATED`。
 
@@ -107,6 +108,7 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
    - 後端以 PDFKit 產生 A6 PDF（Code128 條碼＋QR），上傳到 `labels/{packageNo}.pdf`。
    - 在標籤視窗按 **下載 PDF / Download PDF** 取得正式標籤；**列印標籤 / Print Label** 仍保留為瀏覽器列印備份。
    - 重印會遞增 `reprintCount`，PDF 內容相同但 footer 會記錄重印次數。
+   - 標籤包含 packageNo、orderNo、dispatchNo（若已有）、去識別化目的地、客戶、件數、Code128＋QR。
 5. 當所有已揀品項都封箱後，訂單狀態會自動變成 `PACKED`，Coordinator 即可建立派送。
 6. 若包裝有誤，可對 `OPEN`／`PACKED`／`LABELED` 包裝按 **作廢包裝 / Void Package**（必須填原因）：
    - 系統會扣回 `packagedQty`／`packedQty`，必要時訂單回到 `PICKED`。
@@ -233,8 +235,9 @@ Staff 登入後首頁是 **庫存作業 / Inventory Operations**（`/inventory`�
 
 - 派送單明細頁在 `HANDED_OVER`／`IN_TRANSIT`／`DELIVERED`／`EXCEPTION` 時顯示 **建立退貨 / Create Return**。
 - 選退貨庫位、填原因（可加備註）→ 系統把該派送單所有 package 品項回補 onHand 與庫位，寫 `RETURN` movement。
-- 派送單 → `RETURNED`、訂單 → `RETURNED`，並建立 deterministic `returns/{dispatchNo}`（一張派送單只能退一次）。
-- 目前為 **全單退貨**；部分退貨留待後續。
+- 支援 **部分退貨**：逐 SKU 輸入本次退貨量，系統以累計已退量防止超退。
+- 每筆退貨建立 `returns/{returnNo}`；只有全部派送數量都退完，派送單與訂單才會轉 `RETURNED`。
+- 退貨紀錄表會列出每次退貨的品項、庫位、原因、部分／全部狀態。
 
 ### 7.7 標籤檢視（Manager）
 
@@ -264,7 +267,7 @@ npm run test:smoke
 5. 確認交接 → 庫存扣減（含 reservation 驗證）→ 訂單 `DISPATCHED`
 6. Tracking 查詢
 7. 重複交接 → `HANDOVER_ALREADY_COMPLETED`
-8. Manager：建立 SKU／庫位主檔 → `reserveOrder`／`releaseReservation` → 取消派送單 → 全單退貨
+8. Manager：建立 SKU／庫位主檔 → `reserveOrder`／`releaseReservation` → 取消派送單 → 部分／全單退貨
 9. Packer：取消揀貨單 → 作廢 package
 10. Staff 收貨（含新 SKU）→ 上架 → 送出盤點
 11. Manager 核准盤點 → 庫存調整 → 驗證 onHand
@@ -282,13 +285,13 @@ npm run seed
 ```bash
 npm run typecheck
 npm test
-npm run test:rules      # 需 emulator；14 tests
-npm run test:smoke      # 需 emulator + seed；F＋E＋PDF＋主檔＋例外
+npm run test:rules      # 需 emulator；16 tests
+npm run test:smoke      # 需 emulator + seed；F＋E＋PDF＋主檔＋草稿＋例外
 npm run test:e2e        # emulators:exec + seed + Playwright（5 tests）
 npm run seed            # 重置 demo 資料
 ```
 
-- `test:rules`：Firestore rules 14 項測試（含 Staff 庫存／配送／主檔讀取、client 寫入拒絕）
+- `test:rules`：Firestore rules 16 項測試（含 Staff 庫存／配送／主檔讀取、Packer 草稿、client 寫入拒絕）
 - `test:smoke`：完整 API 流程（PDF、master data、reserve／release、cancel／void／return、收貨／上架／盤點／調整）
 - `test:e2e`：Packer、Staff 庫存、Coordinator 派送列表篩選、Manager 主檔／保留／標籤、Tracking＋地圖 fallback
 - `seed`：重建 6 張訂單、2 張揀貨單、3 SKU／7 庫位、5 個 package、2 張派送單、庫存／reservation／收貨／盤點與測試帳號
@@ -301,7 +304,7 @@ npm run seed            # 重置 demo 資料
 | --- | --- |
 | Packer 完成揀貨表單 | 已接 UI |
 | Pack 頁（建立包裝／加入品項／封箱） | 已接 UI |
-| 標籤 PDF 產生／Storage 上傳 | ✅ 已完成；可下載正式 PDF |
+| 標籤 PDF 產生／Storage 上傳 | ✅ 已完成；含 dispatchNo／目的地，可下載正式 PDF |
 | 標籤中文字型 | 預設 Helvetica 僅 Latin；需設 `LABEL_FONT_PATH` 才顯示中文客戶名 |
 | Coordinator 建立派送 wizard | 已接 UI |
 | 分配承運商／車隊 UI | 已接 UI |
@@ -311,8 +314,9 @@ npm run seed            # 重置 demo 資料
 | Manager 營運統計 | 已接 Firestore count |
 | E 庫存作業 UI／API | ✅ 收貨、上架、盤點審批、調整、異動、保留、對帳 |
 | SKU／庫位主檔 | ✅ Manager 可新增／編輯／停用；入庫前需先建立 |
-| 取消／作廢／退貨 | ✅ 取消揀貨、取消派送、作廢 package、全單退貨 |
-| 部分退貨 | ❌ 目前為全單退貨 |
+| 取消／作廢／退貨 | ✅ 取消揀貨、取消派送、作廢 package、部分／全單退貨 |
+| 揀貨草稿 | ✅ 儲存／恢復；完成或取消時清除 |
+| 退貨檢驗／報廢 | ❌ 留待後續 |
 | Google 登入（emulator） | 不支援；請用 Email／Password |
 | 真 Firebase 部署 | ✅ 已部署；P1 新增 callable 需重新 deploy 並重跑 `seed:real` |
 | 主檔缺失的舊資料 | 入庫／上架會回 `SKU_NOT_FOUND`／`LOCATION_NOT_FOUND`；重跑 seed 或補主檔 |

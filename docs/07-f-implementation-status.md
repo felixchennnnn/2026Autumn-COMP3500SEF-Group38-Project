@@ -16,12 +16,14 @@
 | zod request schemas（含 E 庫存、地圖座標） | `packages/shared/src/schemas.ts` | ✅ |
 | 狀態機（order／pick list／package／dispatch／tracking） | `functions/src/core/*-state.ts` | ✅ |
 | 數量／車隊／discrepancy／盤點驗證 | `functions/src/core/validators.ts`、`inventory-schemas.spec.ts` | ✅ |
-| 單元測試 | `functions/src/**/*.spec.ts` | ✅ 46 tests |
+| 單元測試 | `functions/src/**/*.spec.ts` | ✅ 47 tests |
 | InventoryPort 契約＋正式 Firestore 實作 | `functions/src/inventory/` | ✅ onHand／reserved／available、reservations、bin balances、movements、短揀釋放 |
 | SKU／庫位主檔 | `functions/src/modules/master-data/`、`web/src/features/masterdata/` | ✅ Manager CRUD、版本鎖、barcode 唯一 |
 | Reservation 生命週期 | `functions/src/modules/inventory/reservation.functions.ts` | ✅ reserve／release／reconcile |
-| 例外／補償流程 | pick-list／package／dispatch／returns modules | ✅ cancel pick／cancel dispatch／void package／全單退貨 |
-| Firestore rules／indexes／Storage rules | 根目錄 | ✅ rules 14 tests |
+| 例外／補償流程 | pick-list／package／dispatch／returns modules | ✅ cancel pick／cancel dispatch／void package／部分退貨 |
+| 揀貨草稿 | `savePickListDraft`、`PickListPage.tsx` | ✅ 儲存／恢復／完成或取消時清除 |
+| 標籤 PDF 欄位 | `label-pdf.ts`、`generateLabel`、seed | ✅ dispatchNo／去識別化目的地 |
+| Firestore rules／indexes／Storage rules | 根目錄 | ✅ rules 16 tests |
 | React shell／登入／role routing | `web/src/` | ✅ |
 | Packer 揀貨＋完成表單 | `web/src/features/fulfillment/PickListPage.tsx` | ✅ |
 | Pack 頁＋**正式標籤 PDF** | `PackPage.tsx`、`functions/src/modules/fulfillment/label-pdf.ts` | ✅ PDFKit＋Code128＋QR，上傳 Storage，可下載 |
@@ -36,13 +38,14 @@
 | Playwright 瀏覽器 E2E | `tests/e2e/`、`playwright.config.ts` | ✅ 5 tests |
 | CI／deploy／PR／issue templates | `.github/` | ✅ 含 e2e job |
 
-### 1.2 Callable 清單（26 支）
+### 1.2 Callable 清單（27 支）
 
 | Callable | 角色 | 狀態 |
 | --- | --- | --- |
 | `syncMyRole` | 已登入使用者 | ✅ |
 | `startPickList`／`completePickList` | Packer | ✅ |
 | `cancelPickList` | Packer | ✅ ASSIGNED／IN_PROGRESS → CANCELLED，PICKING 回 ALLOCATED |
+| `savePickListDraft` | Packer | ✅ 儲存／覆寫自己的揀貨草稿；完成／取消時刪除 |
 | `createPackage`／`addPackageItems`／`sealPackage` | Packer | ✅ |
 | `voidPackage` | Packer | ✅ OPEN／PACKED／LABELED → VOID，釋放數量、刪標籤 |
 | `generateLabel` | Packer | ✅ PDF＋Storage（`pdfPending: false`） |
@@ -50,7 +53,7 @@
 | `cancelDispatch` | Coordinator／Manager | ✅ 交接前取消、釋放 package lock、訂單回 PACKED |
 | `searchDispatches` | Coordinator／Manager／Packer／Staff | ✅ 空字串欄位相容 |
 | `addTrackingEvent` | Manager | ✅ 時間順序、狀態語意、座標、外部事件冪等 |
-| `createReturn` | Manager | ✅ 全單退貨、回補 onHand／庫位、訂單 RETURNED |
+| `createReturn` | Manager | ✅ 部分／全單退貨、累計已退量、全部退完才 RETURNED |
 | `receiveInbound` | Staff／Manager | ✅ 收貨＋movement，receiptNo 冪等、SKU／庫位主檔驗證 |
 | `putAway` | Staff／Manager | ✅ 收貨剩餘量、來源／目標庫位、主檔驗證 |
 | `submitCycleCount` | Staff／Manager | ✅ PENDING，不動庫存 |
@@ -103,9 +106,9 @@ Demo 資料：
 
 ```bash
 npm run typecheck        # shared／functions／web
-npm test                 # 46 unit tests
+npm test                 # 47 unit tests
 npm run build            # functions + web
-npm run test:rules       # 需 emulator；14 tests
+npm run test:rules       # 需 emulator；16 tests
 npm run test:smoke       # 需 emulator + seed；F＋E＋PDF＋master data＋例外流程
 npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 ```
@@ -115,10 +118,10 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 | 項目 | 結果 |
 | --- | --- |
 | `npm run typecheck` | 三個 workspace 通過 |
-| `npm test` | 5 files／46 tests passed |
-| `npm run build` | 成功；web 已拆 chunk（firebase 592 KB、antd 1,029 KB、react 264 KB、vendor 259 KB、index 127 KB） |
-| `npm run test:rules` | 14／14 passed |
-| `npm run test:smoke` | 揀貨→打包→PDF→派送→交接→搜尋→master data→reserve／release→cancel／void／return→入庫→上架→盤點→審批→調整 全綠 |
+| `npm test` | 5 files／47 tests passed |
+| `npm run build` | 成功；web 已拆 chunk（firebase 594 KB、antd 1,029 KB、react 264 KB、vendor 259 KB、index 141 KB） |
+| `npm run test:rules` | 16／16 passed |
+| `npm run test:smoke` | 揀貨→草稿→打包→PDF→派送→交接→搜尋→master data→reserve／release→cancel／void→部分／全單退貨→入庫→上架→盤點→審批→調整 全綠 |
 | `npm run test:e2e` | 5／5 passed（Packer、Staff 庫存、Coordinator 篩選、Manager 主檔／保留／標籤、Tracking＋地圖 fallback） |
 
 ---
@@ -147,7 +150,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 - [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。
 - [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
 
-> 專案／Hosting／Firestore rules 已完成；P1 程式已在本機驗證，正式環境需重新部署 26 支 Functions、rules／indexes，並重跑 `seed:real`。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
+> 專案／Hosting／Firestore rules 已完成；正式環境已部署 27 支 Functions、rules／indexes。`seed:real` 需本機 ADC／service account，目前仍未完成。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
 
 ### 3.2 執行期選項
 
@@ -157,7 +160,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 
 ### 3.3 刻意留待後續（非 Phase 1 阻擋項）
 
-- 部分退貨／退貨檢驗、多訂單合併派送、承運商／車隊 CRUD。
+- 退貨檢驗／報廢、多訂單合併派送、承運商／車隊 CRUD。
 - 真實承運商 webhook／GPS、電子簽章、離線 PDA、HazMat／冷鏈。
 - App Check、rate limit、備份、營運 BI。
 - 已交接後取消派送單（目前只能走退貨）；已交付訂單的重新派送。
@@ -199,7 +202,7 @@ playwright.config.ts
 
 - **主檔先行**：`receiveInbound`／`putAway`／`submitCycleCount`／`adjustStock` 現在會驗證 `skus`／`locations`；舊資料需先跑 `npm run seed`（或 `seed:real`）建立主檔，否則會回 `SKU_NOT_FOUND`／`LOCATION_NOT_FOUND`。
 - **對帳交易大小**：`reconcileInventory` 一次讀取全部 inventory／locations／ACTIVE reservations；資料量大時需改成逐 SKU 或分批。
-- **全單退貨**：`createReturn` 以 `dispatchNo` 為 deterministic ID，一張派送單只能退一次；部分退貨尚未支援。
+- **部分退貨**：`createReturn` 以 `returnNo` 為 idempotency key；累計已退量不可超過派送量，全部退完才把派送單／訂單轉 `RETURNED`。退貨檢驗／報廢尚未支援。
 - **Functions 部署與 monorepo**：functions 以 tsup 打包 `packages/shared` 與 zod；`firebase-admin`、`firebase-functions`、`pdfkit`、`bwip-js` 為 external。若部署出現 `Cannot find module`，先確認 `functions/lib/index.js` 與 functions 的 `node_modules`。
 - **Firestore rules 查詢限制**：前端 query 必須帶符合 rules 的 filter；新增 collection 已同步 rules 與 indexes。
 - **Transaction read-before-write**：`planConsume`／`assertReservation` 只讀，`applyConsume` 只寫；新增 E callable 亦遵守。

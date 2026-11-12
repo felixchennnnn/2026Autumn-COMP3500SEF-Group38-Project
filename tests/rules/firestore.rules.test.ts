@@ -39,6 +39,16 @@ beforeEach(async () => {
       assigneeId: 'packer-2',
       status: 'ASSIGNED',
     });
+    await setDoc(doc(db, 'pickLists/PL-1/drafts/packer-1'), {
+      pickListNo: 'PL-1',
+      uid: 'packer-1',
+      items: [],
+    });
+    await setDoc(doc(db, 'pickLists/PL-2/drafts/packer-2'), {
+      pickListNo: 'PL-2',
+      uid: 'packer-2',
+      items: [],
+    });
     await setDoc(doc(db, 'orders/ORD-1'), {
       orderNo: 'ORD-1',
       status: 'PICKED',
@@ -196,6 +206,19 @@ describe('firestore.rules', () => {
     await assertFails(
       setDoc(doc(db, 'skus/SKU-001'), { skuId: 'SKU-001', name: 'Hacked' }),
     );
+  });
+
+  it('Packer can read only their own pick draft', async () => {
+    const db = env.authenticatedContext('packer-1', { role: 'PACKER' }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'pickLists/PL-1/drafts/packer-1')));
+    await assertFails(getDoc(doc(db, 'pickLists/PL-2/drafts/packer-2')));
+  });
+
+  it('Manager can read any pick draft', async () => {
+    const db = env.authenticatedContext('manager-1', {
+      role: 'WAREHOUSE_MANAGER',
+    }).firestore();
+    await assertSucceeds(getDoc(doc(db, 'pickLists/PL-2/drafts/packer-2')));
   });
 
   it('Manager can read returns, Staff cannot', async () => {

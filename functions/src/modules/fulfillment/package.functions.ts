@@ -320,11 +320,21 @@ export const generateLabel = onCall({ region: 'asia-east1' }, async (request) =>
 
     // Render and upload outside the transaction: Storage I/O must not run
     // inside a Firestore transaction.
+    const activeDispatchSnap = await db
+      .doc(`activeDispatchByOrder/${pkg.orderNo}`)
+      .get();
+    const dispatchNo =
+      activeDispatchSnap.exists && activeDispatchSnap.get('active') === true
+        ? String(activeDispatchSnap.get('dispatchNo'))
+        : null;
+    const destination = String(orderSnap.get('destination') ?? '') || null;
     const generatedAt = new Date();
     const pdf = await renderLabelPdf({
       packageNo: input.packageNo,
       orderNo: pkg.orderNo,
       customerName: String(orderSnap.get('customerName') ?? ''),
+      dispatchNo,
+      destination,
       itemCount: packageItemsSnap.size,
       totalQty,
       reprintCount: nextReprintCount,

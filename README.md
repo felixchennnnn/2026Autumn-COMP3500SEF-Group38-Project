@@ -4,8 +4,8 @@
 
 > **課程 Demo（建議路徑，完全免費）**：使用本機 Firebase Emulator，功能完整、不需要 Blaze。  
 > `npm run emulators` → `npm run seed` → `npm run dev:web:emulator` → <http://localhost:5173>。操作清單見 [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md)。  
-> **真實 Firebase（已部署）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**已部署 17 支 Functions（Node.js 22）**、Storage rules 均已部署，`seed:real` 也已完成。  
-> 本機已新增 master data／reservation／例外流程，共 **26 支 callable**；正式環境需重新 `firebase deploy --only functions,storage` 並重跑 `seed:real`。  
+> **真實 Firebase（已部署）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**27 支 Functions（Node.js 22）**、Storage rules 均已部署。  
+> `seed:real` 需本機 Google Application Default Credentials；目前尚未在本次環境完成，正式資料仍是舊 demo 資料。  
 > 真實網址：<https://wms-phase1-prod.web.app>；帳號 `packer@wms.local` / `Dev@12345` 已驗證可登入，PDF 標籤產生／下載與 `searchDispatches` 也已驗證。  
 > 尚待：GitHub `FIREBASE_SERVICE_ACCOUNT` secret、branch protection、CI／deploy 截圖；詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
 
@@ -32,14 +32,15 @@
 - 主檔管理：SKU（條碼／單位／安全庫存）與庫位（區域／走道／容量）。
 - Manager 標籤檢視：搜尋 package／訂單／barcode、查看重印次數／列印時間、下載 PDF。
 - 派送列表：狀態／車隊／建立日期篩選＋Firestore cursor 分頁。
-- 例外／補償流程：取消揀貨單、取消派送單、作廢 package（OPEN／PACKED／LABELED）、全單退貨。
+- 例外／補償流程：取消揀貨單、取消派送單、作廢 package（OPEN／PACKED／LABELED）、部分／全單退貨。
+- Packer 揀貨草稿儲存／恢復；標籤 PDF 含 dispatchNo 與去識別化目的地。
 - 角色 RBAC（custom claims＋Firestore rules）、交易、樂觀鎖、冪等、稽核紀錄。
 - Unit／rules／API smoke／Playwright E2E，以及 GitHub Actions CI。
 
 ### 1.3 不納入 Phase 1
 
 - 多倉庫、跨倉調撥、真實承運商 API／GPS、離線 PDA、HazMat／冷鏈、BI 報表、金流。
-- 部分退貨（目前為全單退貨）、多訂單合併派送、承運商／車隊 CRUD（列為 P1）。
+- 退貨檢驗／報廢、多訂單合併派送、承運商／車隊 CRUD（列為 P1）。
 
 ---
 
@@ -77,7 +78,7 @@ React SPA (Vite)
 Firebase
   ├─ Auth（Google／email）
   ├─ Firestore（orders／packages／dispatchOrders／inventory…）
-  ├─ Cloud Functions v2（26 支 callable，Admin SDK 寫入）
+  ├─ Cloud Functions v2（27 支 callable，Admin SDK 寫入）
   └─ Storage（labels/{packageNo}.pdf）
 ```
 
@@ -97,7 +98,7 @@ functions/src/
   modules/dispatch/    派送、分配、交接、取消、搜尋、追蹤事件
   modules/inventory/   收貨、上架、盤點、庫存調整、保留／釋放／對帳
   modules/master-data/ SKU／庫位主檔
-  modules/returns/     全單退貨
+  modules/returns/     部分／全單退貨
   shared/              firestore、storage、roles、audit、idempotency、master-data
 web/src/
   app/ components/ i18n/ lib/
@@ -166,9 +167,9 @@ npm run dev:web:emulator # http://localhost:5173（讀取 web/.env.emulator）
 
 ```bash
 npm run typecheck        # shared／functions／web
-npm test                 # unit tests（46）
+npm test                 # unit tests（47）
 npm run build            # functions（tsup）＋ web（Vite）
-npm run test:rules       # 需 emulator；14 tests
+npm run test:rules       # 需 emulator；16 tests
 npm run test:smoke       # 需 emulator＋seed；F＋E＋PDF＋master data＋例外流程
 npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 npm run playwright:install
@@ -211,7 +212,7 @@ Functions 選填：`LABEL_FONT_PATH`（CJK TTF／OTF，讓 PDF 標籤顯示中�
 | --- | --- |
 | Unit | 狀態機（含補償轉換）、validators、tracking rules、inventory／master data schemas、label PDF |
 | Rules | Packer／Staff／Manager 讀取邊界、client 寫入拒絕、E collections、主檔、退貨 |
-| API smoke | 揀貨→打包→PDF→派送→交接→搜尋→master data→reserve／release→cancel／void／return→收貨→上架→盤點→審批→調整 |
+| API smoke | 揀貨→草稿→打包→PDF→派送→交接→搜尋→master data→reserve／release→cancel／void→部分／全單退貨→收貨→上架→盤點→審批→調整 |
 | Browser E2E | Packer、Staff 庫存、Coordinator 派送篩選、Manager 主檔／保留／標籤、Tracking＋地圖 fallback |
 
 CI（`.github/workflows/ci.yml`）：
@@ -229,7 +230,7 @@ CI（`.github/workflows/ci.yml`）：
 - Hosting：<https://wms-phase1-prod.web.app>（已部署）
 - 已部署：Firestore rules／indexes、Storage rules、17 支 Functions、`seed:real`
 - 待完成（P1 功能上線）：
-  1. `firebase deploy --only functions,storage --project prod`（部署至 26 支）。
+  1. `firebase deploy --only functions,storage --project prod`（部署至 27 支）。
   2. `firebase deploy --only firestore:rules,firestore:indexes --project prod`。
   3. 重跑 `npm run seed:real`，建立 `skus`／`locations`／order 0006／PL-0002。
   4. 產生 service account JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
@@ -265,8 +266,8 @@ CI（`.github/workflows/ci.yml`）：
 
 ## 11. 已知限制
 
-- 正式環境目前仍是 17 支 Functions；本機新增至 26 支，需重新部署並重跑 `seed:real`。
-- 退貨目前為「全單退貨」；部分退貨、退貨檢驗／報廢流程留待後續。
+- 正式環境已部署 27 支 Functions；但 `seed:real` 仍待具備 ADC／service account 的環境執行。
+- 退貨支援部分退貨；退貨檢驗／報廢流程留待後續。
 - 取消／作廢為 MVP 補償流程；已交接後不可取消派送單（只能走退貨）。
 - `reconcileInventory` 會一次讀取 inventory／locations／reservations，資料量大時需分批。
 - 入庫／上架／盤點／調整會驗證 `skus`／`locations` 主檔；舊資料需先跑 seed 或補主檔。

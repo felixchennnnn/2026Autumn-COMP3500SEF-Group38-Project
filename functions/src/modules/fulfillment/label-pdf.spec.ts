@@ -23,6 +23,8 @@ describe('renderLabelPdf', () => {
       packageNo: 'PKG-REPRINT-0002',
       orderNo: 'ORD-1',
       customerName: 'Customer B',
+      dispatchNo: 'DSP-TEST-1',
+      destination: 'Taipei Hub',
       itemCount: 1,
       totalQty: 1,
       reprintCount: 3,

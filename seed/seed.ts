@@ -349,6 +349,7 @@ async function seedOrder(
     orderNo,
     status,
     customerName,
+    destination: 'Taipei Hub',
     warehouseId: 'WH-01',
     hasShortage,
     version: 1,
@@ -376,6 +377,7 @@ async function seedPackage(
   items: { skuId: string; qty: number }[],
   label = false,
   customerName = '',
+  dispatchNo: string | null = null,
 ) {
   await db.doc(`packages/${packageNo}`).set({
     packageNo,
@@ -406,6 +408,8 @@ async function seedPackage(
         packageNo,
         orderNo,
         customerName,
+        dispatchNo,
+        destination: 'Taipei Hub',
         itemCount: items.length,
         totalQty: items.reduce((sum, item) => sum + item.qty, 0),
         reprintCount: 0,
@@ -429,7 +433,7 @@ async function seedPackage(
       pdfPath: hasPdf ? pdfPath : null,
       pdfSize,
       pdfPending: !hasPdf,
-      dispatchNo: null,
+      dispatchNo,
       printedAt: PACKED_AT,
       reprintCount: 0,
       createdAt: PACKED_AT,
@@ -550,6 +554,7 @@ async function main() {
     [{ skuId: 'SKU-001', qty: 5 }],
     true,
     'Customer D',
+    `DSP-${DAY}-0001`,
   );
   await seedPackage(
     `PKG-${DAY}-0004`,
@@ -558,6 +563,7 @@ async function main() {
     [{ skuId: 'SKU-002', qty: 3 }],
     true,
     'Customer D',
+    `DSP-${DAY}-0001`,
   );
   await seedDispatch(`DSP-${DAY}-0001`, `ORD-${DAY}-0004`, 'ASSIGNED', [
     `PKG-${DAY}-0003`,
@@ -609,6 +615,7 @@ async function main() {
     ],
     true,
     'Customer E',
+    `DSP-${DAY}-0002`,
   );
   await seedDispatch(`DSP-${DAY}-0002`, `ORD-${DAY}-0005`, 'IN_TRANSIT', [
     `PKG-${DAY}-0005`,

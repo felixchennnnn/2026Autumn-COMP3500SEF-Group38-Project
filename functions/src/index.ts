@@ -4,6 +4,7 @@ export {
   startPickList,
   completePickList,
   cancelPickList,
+  savePickListDraft,
 } from './modules/fulfillment/pick-list.functions';
 
 export {

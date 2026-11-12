@@ -73,8 +73,16 @@ async function main() {
   const pickListNo = 'PL-20261030-0001';
 
   await login('packer@wms.local');
+  const packerUid = auth.currentUser!.uid;
 
   await call('startPickList', { pickListNo, version: 1 });
+
+  await call('savePickListDraft', {
+    pickListNo,
+    items: [{ itemId: 'SKU-001_LOC-A1', pickedQty: 1 }],
+  });
+  const draftSnap = await getDoc(doc(db, `pickLists/${pickListNo}/drafts/${packerUid}`));
+  assert.equal(draftSnap.exists(), true);
 
   await call('completePickList', {
     pickListNo,
@@ -89,6 +97,10 @@ async function main() {
   const orderAfterPick = await getDoc(doc(db, `orders/${orderNo}`));
   assert.equal(orderAfterPick.get('status'), 'PICKED');
   assert.equal(orderAfterPick.get('hasShortage'), true);
+  const draftAfterComplete = await getDoc(
+    doc(db, `pickLists/${pickListNo}/drafts/${packerUid}`),
+  );
+  assert.equal(draftAfterComplete.exists(), false);
 
   const created = await call<{ packageNo: string; version: number }>('createPackage', {
     orderNo,
@@ -237,11 +249,42 @@ async function main() {
   const order0004 = await getDoc(doc(db, 'orders/ORD-20261030-0004'));
   assert.equal(order0004.get('status'), 'PACKED');
 
-  const returned = await call<{ status: string; orderStatus: string }>('createReturn', {
+  // Partial return: 1 of 5 SKU-001 units. Dispatch/order must remain open.
+  const partialReturn = await call<{
+    status: string;
+    orderStatus: string;
+    fullyReturned: boolean;
+    remaining: { skuId: string; qty: number }[];
+  }>('createReturn', {
+    returnNo: `RET-SMOKE-PARTIAL-${Date.now()}`,
     dispatchNo: dispatch.dispatchNo,
     locationCode: 'RETURNS',
-    reason: 'smoke return',
+    reason: 'smoke partial return',
+    items: [{ skuId: 'SKU-001', qty: 1 }],
   });
+  assert.equal(partialReturn.fullyReturned, false);
+  assert.equal(partialReturn.status, 'HANDED_OVER');
+  assert.equal(partialReturn.orderStatus, 'DISPATCHED');
+  const sku001AfterPartial = await getDoc(doc(db, 'inventory/SKU-001'));
+  assert.equal(sku001AfterPartial.get('onHand'), 96);
+  const orderAfterPartial = await getDoc(doc(db, `orders/${orderNo}`));
+  assert.equal(orderAfterPartial.get('status'), 'DISPATCHED');
+
+  // Return the remaining 4 SKU-001 + 2 SKU-002 units.
+  const returned = await call<{ status: string; orderStatus: string; fullyReturned: boolean }>(
+    'createReturn',
+    {
+      returnNo: `RET-SMOKE-FULL-${Date.now()}`,
+      dispatchNo: dispatch.dispatchNo,
+      locationCode: 'RETURNS',
+      reason: 'smoke full return',
+      items: [
+        { skuId: 'SKU-001', qty: 4 },
+        { skuId: 'SKU-002', qty: 2 },
+      ],
+    },
+  );
+  assert.equal(returned.fullyReturned, true);
   assert.equal(returned.status, 'RETURNED');
   assert.equal(returned.orderStatus, 'RETURNED');
   const sku001AfterReturn = await getDoc(doc(db, 'inventory/SKU-001'));

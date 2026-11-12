@@ -2,6 +2,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import {
   cancelPickListInput,
   completePickListInput,
+  savePickListDraftInput,
   startPickListInput,
   type OrderStatus,
   type PickListStatus,
@@ -189,6 +190,7 @@ export const completePickList = onCall({ region: 'asia-east1' }, async (request)
         tx.update(orderRef.collection('items').doc(orderItemId), { pickedQty });
       }
 
+      tx.delete(pickListRef.collection('drafts').doc(uid));
       tx.update(pickListRef, {
         status: 'COMPLETED',
         completedAt: FieldValue.serverTimestamp(),
@@ -267,6 +269,7 @@ export const cancelPickList = onCall({ region: 'asia-east1' }, async (request) =
       }
 
       const nextVersion = input.version + 1;
+      tx.delete(pickListRef.collection('drafts').doc(uid));
       tx.update(pickListRef, {
         status: 'CANCELLED',
         cancelReason: input.reason.trim(),
@@ -307,6 +310,88 @@ export const cancelPickList = onCall({ region: 'asia-east1' }, async (request) =
           status: 'CANCELLED' as const,
           orderStatus: nextOrderStatus,
           version: nextVersion,
+        },
+      };
+    }),
+  );
+});
+
+/** Save an in-progress pick quantity draft without changing order/pick state. */
+export const savePickListDraft = onCall({ region: 'asia-east1' }, async (request) => {
+  const uid = requireRole(request, 'PACKER');
+  const parsed = savePickListDraftInput.safeParse(request.data);
+  if (!parsed.success) {
+    throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
+  }
+  const input = parsed.data;
+
+  return mapDomainErrors(async () =>
+    db.runTransaction(async (tx) => {
+      const pickListRef = db.doc(`pickLists/${input.pickListNo}`);
+      const pickListSnap = await tx.get(pickListRef);
+      if (!pickListSnap.exists) {
+        throw new DomainError('NOT_FOUND', { pickListNo: input.pickListNo });
+      }
+      const pickList = pickListSnap.data() as {
+        assigneeId: string;
+        status: PickListStatus;
+      };
+      if (pickList.assigneeId !== uid) throw new DomainError('FORBIDDEN');
+      if (pickList.status !== 'ASSIGNED' && pickList.status !== 'IN_PROGRESS') {
+        throw new DomainError('INVALID_STATE', { currentStatus: pickList.status });
+      }
+
+      const itemsSnap = await tx.get(pickListRef.collection('items'));
+      const requiredByItem = new Map(
+        itemsSnap.docs.map((doc) => [doc.id, Number(doc.get('requiredQty') ?? 0)]),
+      );
+
+      const seen = new Set<string>();
+      const items = input.items.map((line) => {
+        if (seen.has(line.itemId)) {
+          throw new DomainError('VALIDATION_ERROR', {
+            message: '重複的揀貨行',
+            itemId: line.itemId,
+          });
+        }
+        seen.add(line.itemId);
+        const requiredQty = requiredByItem.get(line.itemId);
+        if (requiredQty == null) {
+          throw new DomainError('VALIDATION_ERROR', {
+            message: '揀貨行不屬於此揀貨單',
+            itemId: line.itemId,
+          });
+        }
+        if (line.pickedQty > requiredQty) {
+          throw new DomainError('PICK_QTY_EXCEEDED', {
+            itemId: line.itemId,
+            requiredQty,
+            pickedQty: line.pickedQty,
+          });
+        }
+        return {
+          itemId: line.itemId,
+          pickedQty: line.pickedQty,
+          shortageReason: line.shortageReason ?? null,
+          shortageNote: line.shortageNote ?? null,
+        };
+      });
+
+      tx.set(
+        pickListRef.collection('drafts').doc(uid),
+        {
+          pickListNo: input.pickListNo,
+          uid,
+          items,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      return {
+        data: {
+          pickListNo: input.pickListNo,
+          saved: items.length,
         },
       };
     }),

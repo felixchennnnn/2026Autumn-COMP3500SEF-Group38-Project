@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import {
   Alert,
   Button,
@@ -52,6 +52,13 @@ interface LineState {
   note?: string;
 }
 
+interface PickDraftItem {
+  itemId: string;
+  pickedQty: number;
+  shortageReason?: ShortageReason;
+  shortageNote?: string;
+}
+
 const statusColor: Record<PickListStatus, string> = {
   ASSIGNED: 'blue',
   IN_PROGRESS: 'orange',
@@ -87,6 +94,17 @@ async function fetchPickItems(pickListNo: string): Promise<PickListItem[]> {
     .sort((a, b) => a.locationCode.localeCompare(b.locationCode));
 }
 
+async function fetchPickDraft(
+  pickListNo: string,
+  uid: string,
+): Promise<PickDraftItem[]> {
+  const snap = await getDoc(doc(db, 'pickLists', pickListNo, 'drafts', uid));
+  if (!snap.exists()) return [];
+  const items = snap.get('items');
+  if (!Array.isArray(items)) return [];
+  return items as PickDraftItem[];
+}
+
 export function PickListPage() {
   const { user } = useAuth();
   const { t, language } = useI18n();
@@ -110,14 +128,33 @@ export function PickListPage() {
     enabled: Boolean(active),
   });
 
+  const draft = useQuery({
+    queryKey: ['pickDraft', active?.pickListNo, user?.uid],
+    queryFn: () => fetchPickDraft(active!.pickListNo, user!.uid),
+    enabled: Boolean(active && user),
+  });
+
   useEffect(() => {
     if (!active || !items.data) return;
+    const draftById = new Map((draft.data ?? []).map((item) => [item.itemId, item]));
     setLines(
       Object.fromEntries(
-        items.data.map((item) => [item.id, { pickedQty: item.requiredQty }]),
+        items.data.map((item) => {
+          const saved = draftById.get(item.id);
+          return [
+            item.id,
+            saved
+              ? {
+                  pickedQty: saved.pickedQty,
+                  reason: saved.shortageReason,
+                  note: saved.shortageNote,
+                }
+              : { pickedQty: item.requiredQty },
+          ];
+        }),
       ),
     );
-  }, [active, items.data]);
+  }, [active, items.data, draft.data]);
 
   const start = useMutation({
     mutationFn: (row: PickListRow) =>
@@ -156,6 +193,7 @@ export function PickListPage() {
       message.success(t('pick.complete.success'));
       void queryClient.invalidateQueries({ queryKey: ['pickLists', user?.uid] });
       void queryClient.invalidateQueries({ queryKey: ['pickListItems'] });
+      void queryClient.invalidateQueries({ queryKey: ['pickDraft'] });
     },
     onError: (error) => {
       setActionError(
@@ -180,6 +218,42 @@ export function PickListPage() {
     onError: (error) =>
       setActionError(error instanceof Error ? error.message : t('pick.error.cancel')),
   });
+
+  const saveDraft = useMutation({
+    mutationFn: (input: {
+      pickListNo: string;
+      items: {
+        itemId: string;
+        pickedQty: number;
+        shortageReason?: ShortageReason;
+        shortageNote?: string;
+      }[];
+    }) => callFunction<typeof input, { pickListNo: string; saved: number }>(
+      'savePickListDraft',
+      input,
+    ),
+    onSuccess: () => {
+      setActionError(null);
+      message.success(t('pick.draft.saved'));
+      void queryClient.invalidateQueries({ queryKey: ['pickDraft'] });
+    },
+    onError: (error) =>
+      setActionError(error instanceof Error ? error.message : t('pick.error.draft')),
+  });
+
+  function buildDraftItems() {
+    if (!items.data) return [];
+    return items.data.map((item) => {
+      const line = lines[item.id] ?? { pickedQty: item.requiredQty };
+      const pickedQty = Math.max(0, Math.min(item.requiredQty, Math.trunc(line.pickedQty)));
+      return {
+        itemId: item.id,
+        pickedQty,
+        ...(line.reason ? { shortageReason: line.reason } : {}),
+        ...(line.note?.trim() ? { shortageNote: line.note.trim() } : {}),
+      };
+    });
+  }
 
   function submitComplete() {
     if (!active || !items.data) return;
@@ -406,6 +480,19 @@ export function PickListPage() {
         extra={
           <Space>
             <Button onClick={() => setActive(null)}>{t('common.cancel')}</Button>
+            <Button
+              loading={saveDraft.isPending}
+              onClick={() => {
+                if (!active) return;
+                saveDraft.mutate({
+                  pickListNo: active.pickListNo,
+                  items: buildDraftItems(),
+                });
+              }}
+              disabled={items.isLoading || !items.data?.length}
+            >
+              {t('pick.draft.save')}
+            </Button>
             <Button
               type="primary"
               loading={complete.isPending}

@@ -96,7 +96,7 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 - [x] 確認 Blaze
 - [x] Runtime：Node.js 22（`functions/package.json`／`firebase.json` 已設；Node 20 已於 2026-10-30 退役）
-- [x] Region：`asia-east1`（17 支 function 已部署；P1 後本機為 26 支，需重新 deploy）
+- [x] Region：`asia-east1`（27 支 function 已部署）
 - [x] Artifact Registry cleanup policy：保留 7 天（避免容器映像累積費用）
 - [ ] 不要在 Console 手動改 function 設定；用 `firebase deploy`
 
@@ -188,7 +188,7 @@ firebase deploy --project dev
 或使用 GitHub Actions → `deploy` workflow → `workflow_dispatch` → 選 `dev`／`prod`。
 
 - Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
-- Functions 已部署：目前正式環境為 17 支 callable、`asia-east1`、`nodejs22`；P1 本機已增至 26 支，需重新 `firebase deploy --only functions,storage`。Node 20 已於 2026-10-30 退役，若看到 `Runtime Node.js 20 was decommissioned`，請確認 `firebase.json` 為 `nodejs22`。
+- Functions 已部署：正式環境為 27 支 callable、`asia-east1`、`nodejs22`。Node 20 已於 2026-10-30 退役，若看到 `Runtime Node.js 20 was decommissioned`，請確認 `firebase.json` 為 `nodejs22`。
 - Artifact Registry cleanup policy 已設為保留 7 天；可用 `firebase functions:artifacts:setpolicy` 調整。
 - Windows 本機的 `firebase.json` predeploy 已改為 `npm --prefix functions run build`，避免 `spawn npm run build -w @wms\functions ENOENT`。
 - `generateLabel` 使用 `pdfkit`／`bwip-js`；若部署後回 `Cannot find module 'pdfkit'`，在 `functions` 目錄執行 `npm install --omit=dev` 或把兩個套件改為 tsup bundle。
@@ -206,7 +206,8 @@ firebase deploy --project dev
 
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>（HTTP 200）
 - [x] Firestore rules／indexes 已部署
-- [x] Functions（17 支）與 Storage rules 已部署；P1 新增 9 支待重新部署，並需重跑 `seed:real` 建立 `skus`／`locations`／order 0006
+- [x] Functions（27 支）與 Storage rules 已部署
+- [ ] `seed:real` 需 ADC／service account；目前尚未完成，正式資料未更新
 - [x] Email/Password 登入成功（`packer@wms.local`）
 - [x] `allowedUsers` 有該 email，`syncMyRole` 回 role
 - [x] Packer 看到自己的 pick list（`PL-20261030-0001`）

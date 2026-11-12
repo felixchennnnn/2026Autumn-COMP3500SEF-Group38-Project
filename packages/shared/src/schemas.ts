@@ -285,10 +285,40 @@ export const voidPackageInput = z.object({
 });
 export type VoidPackageInput = z.infer<typeof voidPackageInput>;
 
-export const createReturnInput = z.object({
-  dispatchNo: nonEmpty,
-  locationCode,
-  reason: exceptionReason,
-  note: z.string().max(500).optional(),
-});
+export const createReturnInput = z
+  .object({
+    returnNo: nonEmpty,
+    dispatchNo: nonEmpty,
+    locationCode,
+    items: z
+      .array(
+        z.object({
+          skuId: nonEmpty,
+          qty: quantity,
+        }),
+      )
+      .min(1),
+    reason: exceptionReason,
+    note: z.string().max(500).optional(),
+  })
+  .refine(
+    (value) =>
+      new Set(value.items.map((item) => item.skuId)).size === value.items.length,
+    { message: 'items 不可有重複的 skuId', path: ['items'] },
+  );
 export type CreateReturnInput = z.infer<typeof createReturnInput>;
+
+export const savePickListDraftInput = z.object({
+  pickListNo: nonEmpty,
+  items: z
+    .array(
+      z.object({
+        itemId: nonEmpty,
+        pickedQty: z.number().int().nonnegative(),
+        shortageReason: z.enum(SHORTAGE_REASONS).optional(),
+        shortageNote: z.string().max(500).optional(),
+      }),
+    )
+    .min(1),
+});
+export type SavePickListDraftInput = z.infer<typeof savePickListDraftInput>;

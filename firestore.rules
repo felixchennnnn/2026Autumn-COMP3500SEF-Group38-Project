@@ -55,6 +55,14 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/pickLists/$(pickListNo)).data.assigneeId == request.auth.uid);
         allow write: if false;
       }
+
+      match /drafts/{uid} {
+        allow read: if isManager()
+          || (isPacker()
+              && request.auth.uid == uid
+              && get(/databases/$(database)/documents/pickLists/$(pickListNo)).data.assigneeId == request.auth.uid);
+        allow write: if false;
+      }
     }
 
     match /packages/{packageNo} {

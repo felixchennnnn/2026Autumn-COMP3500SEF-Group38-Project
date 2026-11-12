@@ -107,7 +107,7 @@ cycleCounts/{countId}                 # E：盤點單
 stockAdjustments/{adjustmentId}       # E：庫存調整（冪等）
 stockMovements/{autoId}               # E：INBOUND / PUT_AWAY / RESERVATION /
                                       #    RESERVATION_RELEASE / DISPATCH / RETURN / ADJUSTMENT
-returns/{dispatchNo}                  # 全單退貨（deterministic）
+returns/{returnNo}                    # 部分／全單退貨（每筆一個 returnNo）
 ```
 
 ### 3.2 常用欄位
@@ -132,7 +132,8 @@ returns/{dispatchNo}                  # 全單退貨（deterministic）
 | `cycleCounts` | `countId`、`skuId`、`locationCode`、`systemQty`、`countedQty`、`difference`、`status`、`version` |
 | `stockAdjustments` | `adjustmentId`、`skuId`、`qtyDelta`、`reason`、`locationCode`、`beforeOnHand`、`afterOnHand` |
 | `stockMovements` | `skuId`、`type`、`qty`、`reason`、`refType`、`refId`、`before`、`after` |
-| `returns` | `returnNo`（= dispatchNo）、`dispatchNo`、`orderNo`、`locationCode`、`items`、`reason`、`returnedBy`、`returnedAt` |
+| `returns` | `returnNo`（doc ID）、`dispatchNo`、`orderNo`、`locationCode`、`items`、`reason`、`fullyReturned`、`returnedBy`、`returnedAt`、`requestHash` |
+| `pickLists/drafts` | `pickLists/{pickListNo}/drafts/{uid}`：`items[{ itemId, pickedQty, shortageReason, shortageNote }]` |
 | `auditLogs` | `action`、`entityType`、`entityId`、`actorRole`、`createdAt` |
 
 > 完整 schema 與交易設計見 `docs/05-f-firebase-blueprint.md` §3–§5。
@@ -209,6 +210,7 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 | `syncMyRole` | Google 登入後設定 role claim |
 | `startPickList` | 開始揀貨 |
 | `completePickList` | 完成揀貨（短揀） |
+| `savePickListDraft` | 儲存／恢復 Packer 揀貨草稿 |
 | `cancelPickList` | 取消 ASSIGNED／IN_PROGRESS 揀貨單 |
 | `createPackage` | 建立包裝 |
 | `addPackageItems` | 加入品項 |
@@ -221,7 +223,7 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 | `confirmHandover` | 確認交接（reservation 驗證＋扣庫存） |
 | `searchDispatches` | 精確搜尋派送單 |
 | `addTrackingEvent` | 手動新增追蹤事件（時間／狀態／座標驗證） |
-| `createReturn` | 全單退貨、回補庫存 |
+| `createReturn` | 部分／全單退貨、累計已退量、回補庫存 |
 | `receiveInbound` | 收貨（receiptNo 冪等、主檔驗證） |
 | `putAway` | 上架到庫位（主檔驗證） |
 | `submitCycleCount` | 送出盤點（PENDING） |
