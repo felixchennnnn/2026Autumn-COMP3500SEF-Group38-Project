@@ -5,7 +5,7 @@
 > **課程 Demo（建議路徑，完全免費）**：使用本機 Firebase Emulator，功能完整、不需要 Blaze。  
 > `npm run emulators` → `npm run seed` → `npm run dev:web:emulator` → <http://localhost:5173>。操作清單見 [`docs/11-demo-checklist.md`](./docs/11-demo-checklist.md)。  
 > **真實 Firebase（已部署）**：`wms-phase1-prod` 已升級 Blaze；Hosting、Firestore rules／indexes、**27 支 Functions（Node.js 22）**、Storage rules 均已部署。  
-> `seed:real` 需本機 Google Application Default Credentials；目前尚未在本次環境完成，正式資料仍是舊 demo 資料。  
+> `seed:real` 已完成（2026-11-12，6 訂單／2 揀貨單／3 SKU／7 庫位／label PDF 已上傳）。  
 > 真實網址：<https://wms-phase1-prod.web.app>；帳號 `packer@wms.local` / `Dev@12345` 已驗證可登入，PDF 標籤產生／下載與 `searchDispatches` 也已驗證。  
 > 尚待：GitHub `FIREBASE_SERVICE_ACCOUNT` secret、branch protection、CI／deploy 截圖；詳見 [`docs/06`](./docs/06-g-setup-checklist.md)。
 
@@ -228,13 +228,10 @@ CI（`.github/workflows/ci.yml`）：
 
 - 專案：`wms-phase1-prod`（Web App、asia-east1 Firestore、Auth providers、Storage 已建立）
 - Hosting：<https://wms-phase1-prod.web.app>（已部署）
-- 已部署：Firestore rules／indexes、Storage rules、17 支 Functions、`seed:real`
-- 待完成（P1 功能上線）：
-  1. `firebase deploy --only functions,storage --project prod`（部署至 27 支）。
-  2. `firebase deploy --only firestore:rules,firestore:indexes --project prod`。
-  3. 重跑 `npm run seed:real`，建立 `skus`／`locations`／order 0006／PL-0002。
-  4. 產生 service account JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
-  5. Branch protection、collaborators、CODEOWNERS。
+- 已部署：Firestore rules／indexes、Storage rules、27 支 Functions、`seed:real`
+- 待完成（GitHub 設定）：
+  1. 產生 service account JSON → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
+  2. Branch protection、collaborators、CODEOWNERS。
 
 > `web/.env` 已指向 `wms-phase1-prod`；本機 `npm run dev` 也可用真實 Firebase（`VITE_USE_EMULATOR=false`）。
 
@@ -266,7 +263,7 @@ CI（`.github/workflows/ci.yml`）：
 
 ## 11. 已知限制
 
-- 正式環境已部署 27 支 Functions；但 `seed:real` 仍待具備 ADC／service account 的環境執行。
+- 正式環境已部署 27 支 Functions，`seed:real` 已完成（2026-11-12）。
 - 退貨支援部分退貨；退貨檢驗／報廢流程留待後續。
 - 取消／作廢為 MVP 補償流程；已交接後不可取消派送單（只能走退貨）。
 - `reconcileInventory` 會一次讀取 inventory／locations／reservations，資料量大時需分批。

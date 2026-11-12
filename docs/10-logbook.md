@@ -717,7 +717,7 @@
 - [ ] OAuth consent／test users／authorized domains（需 G 本人）。
 - [ ] Storage Get Started 與 `functions,storage` 部署（需 Blaze）。
 - [ ] `FIREBASE_SERVICE_ACCOUNT` secret（需 G 本人）。
-- [ ] `seed:real` 寫入真實 Firestore（需 service account／ADC）。
+- [x] `seed:real` 寫入真實 Firestore（service account JSON／ADC）。
 - [ ] Branch protection／collaborators／CODEOWNERS（需 G 本人）。
 - [ ] CI 綠燈與 deploy 截圖（需 G 本人）。
 
@@ -833,7 +833,7 @@
   - `npm run test:smoke`：含 draft save/delete、partial＋full return、reconcile 全綠。
   - `npm run test:e2e`：5／5。
 - **待辦**：
-  - 正式環境重新部署 27 支 Functions／rules／indexes；`seed:real` 尚缺 ADC。
+  - 正式環境重新部署 27 支 Functions／rules／indexes；`seed:real` 已完成。
 
 ---
 
@@ -863,7 +863,7 @@
 | 例外流程 | ✅ | 取消揀貨／取消派送／作廢 package／部分／全單退貨 | 退貨檢驗／報廢尚未支援 |
 | 揀貨草稿 | ✅ | 儲存／恢復；完成或取消時清除 | rules 限定本人 |
 | 標籤 PDF 欄位 | ✅ | dispatchNo／去識別化目的地 | 中文仍需 CJK 字型 |
-| 真實 Firebase 部署 | 🟡 部分完成 | 27 支 Functions／rules／indexes 已部署；`seed:real` 缺 ADC | 設定 service account 後重跑 seed |
+| 真實 Firebase 部署 | ✅ | 27 支 Functions／rules／indexes 已部署；`seed:real` 已完成 | 後續只需 GitHub secret／branch protection |
 | Emulator Google 登入 | ❌ | 只能用 email／password | dev／prod 用真 Google |
 | Offline PDA | ❌ out of scope | SRS 2.3.3 未滿足 | 文件標示 Phase 2 |
 | App Check／rate limit／backup | ❌ | 生產安全不足 | Phase 4 |
@@ -882,7 +882,7 @@
 - [x] 更新 `.firebaserc` 真實 project ID（`wms-phase1-prod`）。
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>。
 - [x] P1 27 支 Functions／rules／indexes 已部署。
-- [ ] `seed:real` 仍待 ADC／service account 後執行。
+- [x] `seed:real` 已用 service account 完成（2026-11-12）。
 - [x] 重跑 `npm test`（47）、`npm run typecheck`、`npm run build`、`npm run test:rules`（16）、`npm run test:smoke`、`npm run test:e2e`（5），結果已貼於 §8。
 - [ ] 補截圖：登入、揀貨、打包、PDF 標籤下載、建立派送、分配、交接、追蹤＋地圖、庫存作業、盤點審批、Manager 總覽、Data Inspector。
 - [x] 更新 `docs/07` 的狀態與 TODO。

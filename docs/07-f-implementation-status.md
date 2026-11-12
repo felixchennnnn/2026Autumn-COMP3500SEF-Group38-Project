@@ -139,8 +139,8 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 - [x] Authentication：Google 與 Email/Password provider 均已啟用。
 - [x] Storage：bucket 已建立，`storage.rules` 已部署。
 - [x] `firebase deploy --only functions,storage`：17 支 Functions（nodejs22）＋ Storage rules 成功。
-- [ ] P1 新增 9 支 callable（master data／reservation／例外）尚未部署；需重新 deploy functions＋rules／indexes 並重跑 `seed:real`。
-- [x] `npm run seed:real` 寫入真實 Auth／Firestore（4 帳號、5 訂單、5 packages、2 dispatches、庫存；P1 後需重跑成 6 訂單＋主檔）。
+- [x] P1 新增 callable 已部署；正式環境共 27 支 Functions。
+- [x] `npm run seed:real` 已完成（2026-11-12）：4 帳號、6 訂單、2 揀貨單、3 SKU、7 庫位、5 packages、2 dispatches、label PDF。
 - [x] 真實 Hosting 登入驗證：`packer@wms.local` 成功看到 `PL-20261030-0001`。
 - [x] 真實 callable 驗證：`searchDispatches` 查到 `TRK-0002`。
 - [x] 真實 PDF 驗證：`generateLabel` 產生 4,367 bytes PDF，Storage 下載回傳 `%PDF-`。
@@ -150,7 +150,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 - [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。
 - [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
 
-> 專案／Hosting／Firestore rules 已完成；正式環境已部署 27 支 Functions、rules／indexes。`seed:real` 需本機 ADC／service account，目前仍未完成。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
+> 專案／Hosting／Firestore rules 已完成；正式環境已部署 27 支 Functions、rules／indexes，`seed:real` 已完成。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
 
 ### 3.2 執行期選項
 

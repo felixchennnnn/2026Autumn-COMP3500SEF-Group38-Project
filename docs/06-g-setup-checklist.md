@@ -207,7 +207,7 @@ firebase deploy --project dev
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>（HTTP 200）
 - [x] Firestore rules／indexes 已部署
 - [x] Functions（27 支）與 Storage rules 已部署
-- [ ] `seed:real` 需 ADC／service account；目前尚未完成，正式資料未更新
+- [x] `seed:real` 已用 service account 完成（6 訂單、2 揀貨單、3 SKU、7 庫位、label PDF）
 - [x] Email/Password 登入成功（`packer@wms.local`）
 - [x] `allowedUsers` 有該 email，`syncMyRole` 回 role
 - [x] Packer 看到自己的 pick list（`PL-20261030-0001`）

@@ -174,7 +174,7 @@ Seed 會重建：
 | 地圖不顯示 | 未設 `VITE_GOOGLE_MAPS_API_KEY`；時間軸仍可用，這是預期 |
 | 5173 被佔用 | 關掉舊的 Vite，或 `npm run dev:web:emulator -- --port 5174` |
 | 資料被改亂 | `npm run seed` → `Ctrl + F5` |
-| 正式站看不到新資料／主檔 | 27 支 Functions 已部署，但 `seed:real` 尚未完成（需 ADC）；請先重跑 `seed:real` 或使用本機 Emulator |
+| 正式站看不到新資料／主檔 | 27 支 Functions 與 `seed:real` 已完成；請 Ctrl + F5，或確認不是連到舊快取 |
 
 ---
 
