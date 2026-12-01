@@ -76,6 +76,7 @@ interface CountRow {
   status: CycleCountStatus;
   version: number;
   note?: string;
+  countedAt?: unknown;
 }
 
 interface MovementRow {
@@ -120,8 +121,15 @@ interface ReconcileResult {
   discrepancies: ReconcileRow[];
 }
 
+interface CompanyRow {
+  companyId: string;
+  name: string;
+  active: boolean;
+}
+
 interface InboundValues {
   receiptNo: string;
+  companyId?: string;
   skuId: string;
   qty: number;
   supplierName?: string;
@@ -141,6 +149,7 @@ interface PutAwayPayload extends PutAwayValues {
 
 interface CountValues {
   countId: string;
+  companyId?: string;
   skuId: string;
   locationCode?: string;
   countedQty: number;
@@ -149,6 +158,7 @@ interface CountValues {
 
 interface AdjustValues {
   adjustmentId: string;
+  companyId?: string;
   skuId: string;
   qtyDelta: number;
   reason: string;
@@ -176,11 +186,25 @@ function asNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' ? value : fallback;
 }
 
-async function fetchInventory(): Promise<InventoryRow[]> {
-  const snap = await getDocs(query(collection(db, 'inventory'), orderBy('skuId')));
+async function fetchCompanies(): Promise<CompanyRow[]> {
+  const snap = await getDocs(collection(db, 'companies'));
   return snap.docs
     .map((item) => ({
-      skuId: item.id,
+      companyId: String(item.get('companyId') ?? item.id),
+      name: String(item.get('name') ?? item.id),
+      active: item.get('active') === true,
+    }))
+    .filter((item) => item.active)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function fetchInventory(companyId: string): Promise<InventoryRow[]> {
+  const snap = await getDocs(
+    query(collection(db, 'inventory'), where('companyId', '==', companyId)),
+  );
+  return snap.docs
+    .map((item) => ({
+      skuId: String(item.get('skuId') ?? item.id.split('__')[1] ?? item.id),
       onHand: asNumber(item.get('onHand')),
       reserved: asNumber(item.get('reserved')),
       available: asNumber(item.get('available')),
@@ -188,9 +212,13 @@ async function fetchInventory(): Promise<InventoryRow[]> {
     .sort((a, b) => a.skuId.localeCompare(b.skuId));
 }
 
-async function fetchLocations(): Promise<LocationRow[]> {
+async function fetchLocations(companyId: string): Promise<LocationRow[]> {
   const snap = await getDocs(
-    query(collection(db, 'inventoryLocations'), orderBy('skuId'), limit(200)),
+    query(
+      collection(db, 'inventoryLocations'),
+      where('companyId', '==', companyId),
+      limit(200),
+    ),
   );
   return snap.docs
     .map((item) => ({
@@ -204,11 +232,15 @@ async function fetchLocations(): Promise<LocationRow[]> {
     );
 }
 
-async function fetchReceipts(): Promise<ReceiptRow[]> {
+async function fetchReceipts(companyId: string): Promise<ReceiptRow[]> {
   const snap = await getDocs(
-    query(collection(db, 'inboundReceipts'), orderBy('receivedAt', 'desc'), limit(30)),
+    query(
+      collection(db, 'inboundReceipts'),
+      where('companyId', '==', companyId),
+      limit(50),
+    ),
   );
-  return snap.docs.map((item) => ({
+  const rows = snap.docs.map((item) => ({
     id: item.id,
     receiptNo: String(item.get('receiptNo') ?? item.id),
     skuId: String(item.get('skuId') ?? ''),
@@ -219,13 +251,18 @@ async function fetchReceipts(): Promise<ReceiptRow[]> {
     supplierName: (item.get('supplierName') as string | null) ?? undefined,
     receivedAt: item.get('receivedAt'),
   }));
+  return rows.sort(
+    (a, b) =>
+      ((b.receivedAt as { toMillis?: () => number })?.toMillis?.() ?? 0) -
+      ((a.receivedAt as { toMillis?: () => number })?.toMillis?.() ?? 0),
+  );
 }
 
-async function fetchCounts(): Promise<CountRow[]> {
+async function fetchCounts(companyId: string): Promise<CountRow[]> {
   const snap = await getDocs(
-    query(collection(db, 'cycleCounts'), orderBy('countedAt', 'desc'), limit(30)),
+    query(collection(db, 'cycleCounts'), where('companyId', '==', companyId), limit(50)),
   );
-  return snap.docs.map((item) => ({
+  const rows = snap.docs.map((item) => ({
     id: item.id,
     countId: String(item.get('countId') ?? item.id),
     skuId: String(item.get('skuId') ?? ''),
@@ -236,14 +273,24 @@ async function fetchCounts(): Promise<CountRow[]> {
     status: item.get('status') as CycleCountStatus,
     version: asNumber(item.get('version'), 1),
     note: (item.get('note') as string | null) ?? undefined,
+    countedAt: item.get('countedAt'),
   }));
+  return rows.sort(
+    (a, b) =>
+      ((b.countedAt as { toMillis?: () => number })?.toMillis?.() ?? 0) -
+      ((a.countedAt as { toMillis?: () => number })?.toMillis?.() ?? 0),
+  );
 }
 
-async function fetchMovements(): Promise<MovementRow[]> {
+async function fetchMovements(companyId: string): Promise<MovementRow[]> {
   const snap = await getDocs(
-    query(collection(db, 'stockMovements'), orderBy('createdAt', 'desc'), limit(40)),
+    query(
+      collection(db, 'stockMovements'),
+      where('companyId', '==', companyId),
+      limit(60),
+    ),
   );
-  return snap.docs.map((item) => ({
+  const rows = snap.docs.map((item) => ({
     id: item.id,
     skuId: String(item.get('skuId') ?? ''),
     type: String(item.get('type') ?? ''),
@@ -253,6 +300,11 @@ async function fetchMovements(): Promise<MovementRow[]> {
     refId: String(item.get('refId') ?? ''),
     createdAt: item.get('createdAt'),
   }));
+  return rows.sort(
+    (a, b) =>
+      ((b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0) -
+      ((a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0),
+  );
 }
 
 async function fetchSkuMaster(): Promise<SkuDoc[]> {
@@ -279,8 +331,14 @@ async function fetchLocationMaster(): Promise<LocationDoc[]> {
   }));
 }
 
-async function fetchReservations(): Promise<ReservationRow[]> {
-  const snap = await getDocs(query(collection(db, 'reservations'), limit(100)));
+async function fetchReservations(companyId: string): Promise<ReservationRow[]> {
+  const snap = await getDocs(
+    query(
+      collection(db, 'reservations'),
+      where('companyId', '==', companyId),
+      limit(100),
+    ),
+  );
   return snap.docs
     .map((doc) => ({
       orderNo: String(doc.get('orderNo') ?? doc.id),
@@ -294,24 +352,28 @@ async function fetchReservations(): Promise<ReservationRow[]> {
     .sort((a, b) => a.orderNo.localeCompare(b.orderNo));
 }
 
-async function fetchReservableOrders(): Promise<ReservableOrderRow[]> {
+async function fetchReservableOrders(companyId: string): Promise<ReservableOrderRow[]> {
   const snap = await getDocs(
-    query(
-      collection(db, 'orders'),
-      where('status', 'in', ['CREATED', 'ALLOCATED', 'PICKING']),
-      limit(50),
-    ),
+    query(collection(db, 'orders'), where('companyId', '==', companyId), limit(100)),
   );
-  return snap.docs.map((doc) => ({
-    orderNo: doc.id,
-    customerName: String(doc.get('customerName') ?? ''),
-    status: String(doc.get('status') ?? ''),
-  }));
+  return snap.docs
+    .filter((doc) =>
+      ['CREATED', 'ALLOCATED', 'PICKING'].includes(String(doc.get('status'))),
+    )
+    .map((doc) => ({
+      orderNo: doc.id,
+      customerName: String(doc.get('customerName') ?? ''),
+      status: String(doc.get('status') ?? ''),
+    }));
 }
 
 const zh = {
   title: '庫存作業',
   subtitle: '入庫收貨、上架、盤點與庫存調整（E 模組）。',
+  company: '貨主公司',
+  chooseCompany: '選擇貨主公司',
+  companyHint: '以下庫存、入庫、上架、盤點與調整都會套用到所選公司。',
+  noCompany: '沒有可用的貨主公司，請先建立 companies 主檔。',
   tabOverview: '庫存總覽',
   tabInbound: '入庫收貨',
   tabPutAway: '上架',
@@ -398,6 +460,10 @@ const zh = {
 const en: typeof zh = {
   title: 'Inventory Operations',
   subtitle: 'Receiving, put-away, cycle counts and stock adjustments (E module).',
+  company: 'Owner Company',
+  chooseCompany: 'Select owner company',
+  companyHint: 'Inventory, receiving, put-away, cycle counts and adjustments below apply to the selected company.',
+  noCompany: 'No active owner company found. Create a companies record first.',
   tabOverview: 'Overview',
   tabInbound: 'Inbound',
   tabPutAway: 'Put-away',
@@ -489,6 +555,7 @@ export function InventoryPage() {
   const isManager = role === 'WAREHOUSE_MANAGER';
 
   const [error, setError] = useState<string | null>(null);
+  const [companyId, setCompanyId] = useState<string>();
   const [inboundForm] = Form.useForm<InboundValues>();
   const [putAwayForm] = Form.useForm<PutAwayValues>();
   const [countForm] = Form.useForm<CountValues>();
@@ -498,18 +565,48 @@ export function InventoryPage() {
   const [reserveOrderNo, setReserveOrderNo] = useState<string>();
   const [reconcileResult, setReconcileResult] = useState<ReconcileResult | null>(null);
 
-  const inventory = useQuery({ queryKey: ['inventory'], queryFn: fetchInventory });
-  const locations = useQuery({ queryKey: ['inventoryLocations'], queryFn: fetchLocations });
-  const receipts = useQuery({ queryKey: ['inboundReceipts'], queryFn: fetchReceipts });
-  const counts = useQuery({ queryKey: ['cycleCounts'], queryFn: fetchCounts });
-  const movements = useQuery({ queryKey: ['stockMovements'], queryFn: fetchMovements });
+  const companies = useQuery({ queryKey: ['companies'], queryFn: fetchCompanies });
+  const activeCompanyId = companyId ?? companies.data?.[0]?.companyId ?? '';
+  const selectedCompany = companies.data?.find(
+    (company) => company.companyId === activeCompanyId,
+  );
+
+  const inventory = useQuery({
+    queryKey: ['inventory', activeCompanyId],
+    queryFn: () => fetchInventory(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
+  const locations = useQuery({
+    queryKey: ['inventoryLocations', activeCompanyId],
+    queryFn: () => fetchLocations(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
+  const receipts = useQuery({
+    queryKey: ['inboundReceipts', activeCompanyId],
+    queryFn: () => fetchReceipts(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
+  const counts = useQuery({
+    queryKey: ['cycleCounts', activeCompanyId],
+    queryFn: () => fetchCounts(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
+  const movements = useQuery({
+    queryKey: ['stockMovements', activeCompanyId],
+    queryFn: () => fetchMovements(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
   const skuMaster = useQuery({ queryKey: ['skus'], queryFn: fetchSkuMaster });
   const locationMaster = useQuery({ queryKey: ['locations'], queryFn: fetchLocationMaster });
-  const reservations = useQuery({ queryKey: ['reservations'], queryFn: fetchReservations });
+  const reservations = useQuery({
+    queryKey: ['reservations', activeCompanyId],
+    queryFn: () => fetchReservations(activeCompanyId),
+    enabled: Boolean(activeCompanyId),
+  });
   const reservableOrders = useQuery({
-    queryKey: ['reservableOrders'],
-    queryFn: fetchReservableOrders,
-    enabled: isManager,
+    queryKey: ['reservableOrders', activeCompanyId],
+    queryFn: () => fetchReservableOrders(activeCompanyId),
+    enabled: isManager && Boolean(activeCompanyId),
   });
 
   const skuById = useMemo(
@@ -527,6 +624,15 @@ export function InventoryPage() {
     }
     return (inventory.data ?? []).map((row) => ({ value: row.skuId, label: row.skuId }));
   }, [inventory.data, skuMaster.data]);
+
+  const companySkuOptions = useMemo(
+    () =>
+      (inventory.data ?? []).map((row) => ({
+        value: row.skuId,
+        label: `${row.skuId} · ${skuById.get(row.skuId)?.name ?? ''}`,
+      })),
+    [inventory.data, skuById],
+  );
 
   const putAwayLocationOptions = useMemo(
     () =>
@@ -593,11 +699,13 @@ export function InventoryPage() {
     setError(cause instanceof Error ? cause.message : labels.error);
 
   const receive = useMutation({
-    mutationFn: (values: InboundValues) =>
-      callFunction<InboundValues, { receiptNo: string; onHand: number }>(
-        'receiveInbound',
-        values,
-      ),
+    mutationFn: (values: InboundValues) => {
+      if (!activeCompanyId) throw new Error(labels.noCompany);
+      return callFunction<
+        InboundValues & { companyId: string },
+        { receiptNo: string; onHand: number }
+      >('receiveInbound', { ...values, companyId: activeCompanyId });
+    },
     onSuccess: () => {
       setError(null);
       inboundForm.resetFields();
@@ -625,11 +733,13 @@ export function InventoryPage() {
   });
 
   const submitCount = useMutation({
-    mutationFn: (values: CountValues) =>
-      callFunction<CountValues, { countId: string; difference: number }>(
-        'submitCycleCount',
-        values,
-      ),
+    mutationFn: (values: CountValues) => {
+      if (!activeCompanyId) throw new Error(labels.noCompany);
+      return callFunction<
+        CountValues & { companyId: string },
+        { countId: string; difference: number }
+      >('submitCycleCount', { ...values, companyId: activeCompanyId });
+    },
     onSuccess: () => {
       setError(null);
       countForm.resetFields();
@@ -658,11 +768,13 @@ export function InventoryPage() {
   });
 
   const adjust = useMutation({
-    mutationFn: (values: AdjustValues) =>
-      callFunction<AdjustValues, { adjustmentId: string; onHand: number }>(
-        'adjustStock',
-        values,
-      ),
+    mutationFn: (values: AdjustValues) => {
+      if (!activeCompanyId) throw new Error(labels.noCompany);
+      return callFunction<
+        AdjustValues & { companyId: string },
+        { adjustmentId: string; onHand: number }
+      >('adjustStock', { ...values, companyId: activeCompanyId });
+    },
     onSuccess: () => {
       setError(null);
       adjustForm.resetFields();
@@ -702,8 +814,13 @@ export function InventoryPage() {
   });
 
   const reconcile = useMutation({
-    mutationFn: (apply: boolean) =>
-      callFunction<{ apply: boolean }, ReconcileResult>('reconcileInventory', { apply }),
+    mutationFn: (apply: boolean) => {
+      if (!activeCompanyId) throw new Error(labels.noCompany);
+      return callFunction<{ companyId: string; apply: boolean }, ReconcileResult>(
+        'reconcileInventory',
+        { companyId: activeCompanyId, apply },
+      );
+    },
     onSuccess: (data) => {
       setError(null);
       setReconcileResult(data);
@@ -1036,7 +1153,7 @@ export function InventoryPage() {
               showSearch
               optionFilterProp="label"
               style={{ width: 220 }}
-              options={skuOptions}
+              options={companySkuOptions}
             />
           </Form.Item>
           <Form.Item name="locationCode" label={labels.location}>
@@ -1092,7 +1209,7 @@ export function InventoryPage() {
               showSearch
               optionFilterProp="label"
               style={{ width: 220 }}
-              options={skuOptions}
+              options={companySkuOptions}
             />
           </Form.Item>
           <Form.Item name="qtyDelta" label={labels.qtyDelta} rules={[{ required: true }]}>
@@ -1289,14 +1406,14 @@ export function InventoryPage() {
         <Space wrap>
           <Button
             type="primary"
-            loading={reconcile.isPending && reconcile.variables === false}
+            loading={reconcile.isPending}
             onClick={() => reconcile.mutate(false)}
           >
             {labels.runReconcile}
           </Button>
           <Button
             disabled={!reconcileResult || reconcileResult.discrepancies.length === 0}
-            loading={reconcile.isPending && reconcile.variables === true}
+            loading={reconcile.isPending}
             onClick={() => {
               Modal.confirm({
                 title: labels.applyReconcile,
@@ -1356,9 +1473,37 @@ export function InventoryPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <div>
-        <Typography.Title level={3}>{labels.title}</Typography.Title>
-        <Typography.Text type="secondary">{labels.subtitle}</Typography.Text>
+        <Space align="center" wrap>
+          <Typography.Title level={3} style={{ marginBottom: 0 }}>
+            {labels.title}
+          </Typography.Title>
+          <Select
+            style={{ minWidth: 300 }}
+            value={activeCompanyId || undefined}
+            onChange={(value) => {
+              setCompanyId(value);
+              setReconcileResult(null);
+            }}
+            loading={companies.isLoading}
+            placeholder={labels.chooseCompany}
+            options={(companies.data ?? []).map((company) => ({
+              value: company.companyId,
+              label: `${company.name} (${company.companyId})`,
+            }))}
+          />
+          {selectedCompany && <Tag color="geekblue">{selectedCompany.name}</Tag>}
+        </Space>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+          {labels.subtitle}
+        </Typography.Paragraph>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {labels.companyHint}
+        </Typography.Text>
       </div>
+
+      {!companies.isLoading && (companies.data ?? []).length === 0 && (
+        <Alert type="warning" showIcon message={labels.noCompany} />
+      )}
 
       {error && (
         <Alert type="error" showIcon closable message={error} onClose={() => setError(null)} />

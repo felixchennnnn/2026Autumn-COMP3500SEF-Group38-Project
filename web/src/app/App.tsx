@@ -17,6 +17,11 @@ import { InventoryPage } from '../features/inventory/InventoryPage';
 import { MasterDataPage } from '../features/masterdata/MasterDataPage';
 import { LabelViewerPage } from '../features/labels/LabelViewerPage';
 import { DataInspectorPage } from '../features/admin/DataInspectorPage';
+import { AllowedUsersPage } from '../features/admin/AllowedUsersPage';
+import { CustomerShipmentsPage } from '../features/customer/CustomerShipmentsPage';
+import { CompanyOrdersPage } from '../features/company/CompanyOrdersPage';
+import { CompanyInventoryPage } from '../features/company/CompanyInventoryPage';
+import { CompanyUsersPage } from '../features/company/CompanyUsersPage';
 import { roleHome } from '../lib/roles';
 
 function HomeRedirect() {
@@ -109,6 +114,38 @@ export function App() {
           }
         />
         <Route
+          path="/customer/shipments"
+          element={
+            <ProtectedRoute roles={['CUSTOMER']}>
+              <CustomerShipmentsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/orders"
+          element={
+            <ProtectedRoute roles={['COMPANY_ADMIN', 'COMPANY_STAFF']}>
+              <CompanyOrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/inventory"
+          element={
+            <ProtectedRoute roles={['COMPANY_ADMIN', 'COMPANY_STAFF']}>
+              <CompanyInventoryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/users"
+          element={
+            <ProtectedRoute roles={['COMPANY_ADMIN']}>
+              <CompanyUsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/inventory"
           element={
             <ProtectedRoute roles={['WAREHOUSE_STAFF', 'WAREHOUSE_MANAGER']}>
@@ -129,6 +166,14 @@ export function App() {
           element={
             <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
               <MasterDataPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manager/allowed-users"
+          element={
+            <ProtectedRoute roles={['WAREHOUSE_MANAGER']}>
+              <AllowedUsersPage />
             </ProtectedRoute>
           }
         />

@@ -106,23 +106,23 @@ Demo 資料：
 
 ```bash
 npm run typecheck        # shared／functions／web
-npm test                 # 47 unit tests
+npm test                 # 64 unit tests
 npm run build            # functions + web
 npm run test:rules       # 需 emulator；16 tests
-npm run test:smoke       # 需 emulator + seed；F＋E＋PDF＋master data＋例外流程
-npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
+npm run test:smoke       # 需 emulator + seed；F＋E＋PDF＋master data＋例外流程＋使用者開通
+npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 ```
 
-2026-11-12 實測結果：
+2026-11-20 實測結果：
 
 | 項目 | 結果 |
 | --- | --- |
 | `npm run typecheck` | 三個 workspace 通過 |
-| `npm test` | 5 files／47 tests passed |
-| `npm run build` | 成功；web 已拆 chunk（firebase 594 KB、antd 1,029 KB、react 264 KB、vendor 259 KB、index 141 KB） |
-| `npm run test:rules` | 16／16 passed |
-| `npm run test:smoke` | 揀貨→草稿→打包→PDF→派送→交接→搜尋→master data→reserve／release→cancel／void→部分／全單退貨→入庫→上架→盤點→審批→調整 全綠 |
-| `npm run test:e2e` | 5／5 passed（Packer、Staff 庫存、Coordinator 篩選、Manager 主檔／保留／標籤、Tracking＋地圖 fallback） |
+| `npm test` | 8 files／64 tests passed（含 `upsertAllowedUser` schema） |
+| `npm run build` | 成功 |
+| `npm run test:rules` | 18／18 passed（2026-11-20） |
+| `npm run test:smoke` | 原流程＋Manager `listAllowedUsers`／`upsertAllowedUser`（新增、停用、自我降權阻擋）全綠 |
+| `npm run test:e2e` | 15／15 passed（原 11＋Manager 開通員工、客戶自助開通、停用客戶不能自助恢復 4） |
 
 ---
 
@@ -136,7 +136,9 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（5 tests）
 - [x] 寫入 `web/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
 - [x] 首次 Hosting 部署：<https://wms-phase1-prod.web.app>
 - [x] 升級 Blaze（Functions／Storage 已可部署）。
-- [x] Authentication：Google 與 Email/Password provider 均已啟用。
+- [ ] Authentication：Email/Password 已啟用；**Google provider 尚未啟用**（2026-11-20 實測 `createAuthUri` 回 `OPERATION_NOT_ALLOWED`；請在 Console 啟用，步驟見 [`docs/12`](./12-google-login.md)）。
+- [x] Google 登入 UI、錯誤提示、Emulator 模擬 Google 登入驗證；Manager「使用者開通」頁與 `listAllowedUsers`／`upsertAllowedUser`（2026-11-20 完成並部署；正式站以 `manager@wms.local` 驗證頁面可載入）。
+- [x] 客戶自助開通：`syncMyRole` 在無 `allowedUsers` 且 Email 已驗證時自動建立 CUSTOMER（`selfProvisioned`）；公司／員工角色仍只能由 Manager 指派；停用帳號不能自助重建（2026-11-20 完成並部署）。
 - [x] Storage：bucket 已建立，`storage.rules` 已部署。
 - [x] `firebase deploy --only functions,storage`：17 支 Functions（nodejs22）＋ Storage rules 成功。
 - [x] P1 新增 callable 已部署；正式環境共 27 支 Functions。
@@ -210,3 +212,4 @@ playwright.config.ts
 - **成本欄位**：Packer 可讀 `orders`；成本只放 `orderCosts`（Manager only）。
 - **Offline PDA**：不在 MVP；Firestore offline cache 不等於完整離線同步。
 - **Storage emulator**：functions emulator 下會自動把 `STORAGE_EMULATOR_HOST` 設為 `localhost:9199`；正式環境改用預設 bucket。
+- **角色資料是唯一事實來源**：`allowedUsers` 決定登入角色，`syncMyRole` 每次登入重寫 custom claims；不可移除／停用最後一個啟用中的 `PACKER`（`LAST_PACKER_ROLE`），否則公司訂單會因 `NO_PACKER_AVAILABLE` 無法建立。正式環境若已發生，修復步驟見 `docs/13-h-test-response.md`。

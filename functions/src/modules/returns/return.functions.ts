@@ -15,10 +15,12 @@ import { requireActiveLocation } from '../../shared/master-data';
 import { DomainError } from '../../core/domain-error';
 import { assertDispatchTransition } from '../../core/dispatch-state';
 import { assertOrderTransition } from '../../core/order-state';
+import { inventoryDocId, inventoryLocationDocId } from '../../inventory/ids';
 
 const RETURNABLE_DISPATCH_STATUSES: DispatchStatus[] = [
   'HANDED_OVER',
   'IN_TRANSIT',
+  'AWAITING_PICKUP',
   'DELIVERED',
   'EXCEPTION',
   'RETURNED',
@@ -98,6 +100,19 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         throw new DomainError('INVALID_STATE', {
           currentStatus: orderStatus,
           reason: 'ORDER_NOT_RETURNABLE',
+        });
+      }
+      const companyId =
+        (typeof orderSnap.get('companyId') === 'string'
+          ? orderSnap.get('companyId')
+          : null) ||
+        (typeof dispatchSnap.get('companyId') === 'string'
+          ? dispatchSnap.get('companyId')
+          : '');
+      if (!companyId) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'ORDER_COMPANY_MISSING',
+          orderNo: dispatch.orderNo,
         });
       }
 
@@ -192,16 +207,21 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
       }[] = [];
 
       for (const item of requestedItems) {
-        const inventoryRef = db.doc(`inventory/${item.skuId}`);
+        const inventoryRef = db.doc(`inventory/${inventoryDocId(companyId, item.skuId)}`);
         const inventorySnap = await tx.get(inventoryRef);
         if (!inventorySnap.exists) {
           throw new DomainError('NOT_FOUND', {
+            companyId,
             skuId: item.skuId,
             reason: 'INVENTORY_NOT_FOUND',
           });
         }
         const locationRef = db.doc(
-          `inventoryLocations/${item.skuId}__${input.locationCode}`,
+          `inventoryLocations/${inventoryLocationDocId(
+            companyId,
+            item.skuId,
+            input.locationCode,
+          )}`,
         );
         const locationSnap = await tx.get(locationRef);
         inventoryPlans.push({
@@ -217,7 +237,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
       // ---- writes ----
       for (const plan of inventoryPlans) {
         const afterOnHand = plan.onHand + plan.qty;
-        tx.update(db.doc(`inventory/${plan.skuId}`), {
+        tx.update(db.doc(`inventory/${inventoryDocId(companyId, plan.skuId)}`), {
           onHand: afterOnHand,
           available: afterOnHand - plan.reserved,
           updatedAt: FieldValue.serverTimestamp(),
@@ -225,6 +245,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         tx.set(
           plan.locationRef,
           {
+            companyId,
             skuId: plan.skuId,
             locationCode: input.locationCode,
             qty: plan.locationQty + plan.qty,
@@ -233,6 +254,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
           { merge: true },
         );
         tx.create(db.collection('stockMovements').doc(), {
+          companyId,
           skuId: plan.skuId,
           type: 'RETURN',
           qty: plan.qty,
@@ -274,6 +296,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
         returnNo: input.returnNo,
         dispatchNo: input.dispatchNo,
         orderNo: dispatch.orderNo,
+        companyId,
         locationCode: input.locationCode,
         items: requestedItems,
         reason: input.reason.trim(),
@@ -327,6 +350,7 @@ export const createReturn = onCall({ region: 'asia-east1' }, async (request) => 
             items: requestedItems,
             fullyReturned,
             reason: input.reason.trim(),
+            companyId,
           },
           requestId: requestId(request),
         }),

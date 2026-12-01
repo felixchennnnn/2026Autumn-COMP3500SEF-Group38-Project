@@ -36,6 +36,7 @@ export interface ConsumePlan {
   readonly _brand: 'ConsumePlan';
   readonly dispatchNo: string;
   readonly orderNo: string;
+  readonly companyId: string;
   readonly items: readonly ConsumeItemPlan[];
   /** Reserved quantities that are not being shipped (short picks). */
   readonly releases: readonly ReservationReleasePlan[];

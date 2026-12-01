@@ -27,7 +27,14 @@ async function fetchStats(): Promise<OverviewStats> {
     getCountFromServer(
       query(
         collection(db, 'dispatchOrders'),
-        where('status', 'in', ['CREATED', 'ASSIGNED', 'HANDED_OVER', 'IN_TRANSIT', 'EXCEPTION']),
+        where('status', 'in', [
+          'CREATED',
+          'ASSIGNED',
+          'HANDED_OVER',
+          'IN_TRANSIT',
+          'AWAITING_PICKUP',
+          'EXCEPTION',
+        ]),
       ),
     ),
     getCountFromServer(

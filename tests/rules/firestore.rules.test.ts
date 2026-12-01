@@ -63,13 +63,25 @@ beforeEach(async () => {
       orderNo: 'ORD-1',
       status: 'READY_TO_DISPATCH',
     });
-    await setDoc(doc(db, 'inventory/SKU-001'), {
+    await setDoc(doc(db, 'companies/MU_CLOTHING'), {
+      companyId: 'MU_CLOTHING',
+      name: '都大衣服公司（MU Clothing）',
+      active: true,
+    });
+    await setDoc(doc(db, 'companies/OTHER_COMPANY'), {
+      companyId: 'OTHER_COMPANY',
+      name: 'Other Company',
+      active: true,
+    });
+    await setDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001'), {
+      companyId: 'MU_CLOTHING',
       skuId: 'SKU-001',
       onHand: 100,
       reserved: 20,
       available: 80,
     });
-    await setDoc(doc(db, 'inventoryLocations/SKU-001__LOC-A1'), {
+    await setDoc(doc(db, 'inventoryLocations/MU_CLOTHING__SKU-001__LOC-A1'), {
+      companyId: 'MU_CLOTHING',
       skuId: 'SKU-001',
       locationCode: 'LOC-A1',
       qty: 100,
@@ -157,19 +169,22 @@ describe('firestore.rules', () => {
     await assertFails(getDoc(doc(db, 'cargoHandovers/DSP-1')));
   });
 
-  it('Warehouse staff can read inventory data', async () => {
+  it('Warehouse staff can read company inventory data', async () => {
     const db = env.authenticatedContext('staff-1', {
       role: 'WAREHOUSE_STAFF',
     }).firestore();
-    await assertSucceeds(getDoc(doc(db, 'inventory/SKU-001')));
-    await assertSucceeds(getDoc(doc(db, 'inventoryLocations/SKU-001__LOC-A1')));
+    await assertSucceeds(getDoc(doc(db, 'companies/MU_CLOTHING')));
+    await assertSucceeds(getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001')));
+    await assertSucceeds(
+      getDoc(doc(db, 'inventoryLocations/MU_CLOTHING__SKU-001__LOC-A1')),
+    );
     await assertSucceeds(getDoc(doc(db, 'inboundReceipts/INB-1')));
     await assertSucceeds(getDoc(doc(db, 'reservations/ORD-1')));
   });
 
   it('Packer cannot read inventory or reservations', async () => {
     const db = env.authenticatedContext('packer-1', { role: 'PACKER' }).firestore();
-    await assertFails(getDoc(doc(db, 'inventory/SKU-001')));
+    await assertFails(getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001')));
     await assertFails(getDoc(doc(db, 'reservations/ORD-1')));
   });
 
@@ -219,6 +234,28 @@ describe('firestore.rules', () => {
       role: 'WAREHOUSE_MANAGER',
     }).firestore();
     await assertSucceeds(getDoc(doc(db, 'pickLists/PL-2/drafts/packer-2')));
+  });
+
+  it('Customer cannot read internal orders or dispatch data', async () => {
+    const db = env.authenticatedContext('customer-1', { role: 'CUSTOMER' }).firestore();
+    await assertFails(getDoc(doc(db, 'orders/ORD-1')));
+    await assertFails(getDoc(doc(db, 'dispatchOrders/DSP-1')));
+    await assertFails(getDoc(doc(db, 'packages/PKG-1')));
+  });
+
+  it('Company portal users can read only their own company and not internal data', async () => {
+    for (const role of ['COMPANY_ADMIN', 'COMPANY_STAFF']) {
+      const db = env
+        .authenticatedContext(`company-${role}`, { role, companyId: 'MU_CLOTHING' })
+        .firestore();
+      await assertSucceeds(getDoc(doc(db, 'companies/MU_CLOTHING')));
+      await assertFails(getDoc(doc(db, 'companies/OTHER_COMPANY')));
+      await assertFails(getDoc(doc(db, 'orders/ORD-1')));
+      await assertFails(getDoc(doc(db, 'dispatchOrders/DSP-1')));
+      await assertFails(getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001')));
+      await assertFails(getDoc(doc(db, 'skus/SKU-001')));
+      await assertFails(getDoc(doc(db, 'locations/RECEIVING')));
+    }
   });
 
   it('Manager can read returns, Staff cannot', async () => {

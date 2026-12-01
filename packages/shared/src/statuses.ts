@@ -28,6 +28,7 @@ export const DISPATCH_STATUSES = [
   'ASSIGNED',
   'HANDED_OVER',
   'IN_TRANSIT',
+  'AWAITING_PICKUP',
   'DELIVERED',
   'EXCEPTION',
   'CANCELLED',
@@ -39,11 +40,26 @@ export const TRACKING_EVENT_STATUSES = [
   'PICKED_UP',
   'IN_TRANSIT',
   'OUT_FOR_DELIVERY',
+  'AWAITING_PICKUP',
   'DELIVERED',
   'EXCEPTION',
   'RETURNED',
 ] as const;
 export type TrackingEventStatus = (typeof TRACKING_EVENT_STATUSES)[number];
+
+/** Customer-facing shipment milestones, displayed as a JD-style progress bar. */
+export const CUSTOMER_SHIPMENT_STAGES = [
+  'PREPARING',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'AWAITING_PICKUP',
+  'DELIVERED',
+] as const;
+export type CustomerShipmentStage =
+  | (typeof CUSTOMER_SHIPMENT_STAGES)[number]
+  | 'EXCEPTION'
+  | 'RETURNED'
+  | 'CANCELLED';
 
 export const SHORTAGE_REASONS = [
   'OUT_OF_STOCK',
@@ -119,7 +135,8 @@ export const DISPATCH_TRANSITIONS: Readonly<
   CREATED: ['ASSIGNED', 'CANCELLED'],
   ASSIGNED: ['ASSIGNED', 'HANDED_OVER', 'CANCELLED'],
   HANDED_OVER: ['IN_TRANSIT', 'RETURNED'],
-  IN_TRANSIT: ['DELIVERED', 'EXCEPTION', 'RETURNED'],
+  IN_TRANSIT: ['AWAITING_PICKUP', 'DELIVERED', 'EXCEPTION', 'RETURNED'],
+  AWAITING_PICKUP: ['DELIVERED', 'EXCEPTION', 'RETURNED'],
   EXCEPTION: ['IN_TRANSIT', 'DELIVERED', 'RETURNED'],
   DELIVERED: ['RETURNED'],
   CANCELLED: [],
@@ -150,6 +167,7 @@ export function dispatchStatusForTrackingEvent(
   if (event === 'PICKED_UP') return 'IN_TRANSIT';
   if (event === 'OUT_FOR_DELIVERY') return 'IN_TRANSIT';
   if (event === 'IN_TRANSIT') return 'IN_TRANSIT';
+  if (event === 'AWAITING_PICKUP') return 'AWAITING_PICKUP';
   if (event === 'DELIVERED') return 'DELIVERED';
   if (event === 'EXCEPTION') return 'EXCEPTION';
   if (event === 'RETURNED') return current === 'EXCEPTION' ? 'RETURNED' : current;

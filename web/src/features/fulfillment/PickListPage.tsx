@@ -33,6 +33,7 @@ import { shortageReasonLabel, statusLabel } from '../../i18n/statusLabels';
 interface PickListRow {
   pickListNo: string;
   orderNo: string;
+  companyName?: string;
   status: PickListStatus;
   version: number;
 }
@@ -74,6 +75,7 @@ async function fetchPickLists(uid: string): Promise<PickListRow[]> {
     .map((doc) => ({
       pickListNo: doc.id,
       orderNo: String(doc.get('orderNo') ?? ''),
+      companyName: (doc.get('companyName') as string | null) ?? undefined,
       status: doc.get('status') as PickListStatus,
       version: Number(doc.get('version') ?? 1),
     }))
@@ -285,6 +287,12 @@ export function PickListPage() {
   const columns: ColumnsType<PickListRow> = [
     { title: t('pick.col.pickListNo'), dataIndex: 'pickListNo', key: 'pickListNo' },
     { title: t('pick.col.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
+    {
+      title: t('pick.col.company'),
+      dataIndex: 'companyName',
+      key: 'companyName',
+      render: (value?: string) => value ?? t('common.dash'),
+    },
     {
       title: t('pick.col.status'),
       dataIndex: 'status',

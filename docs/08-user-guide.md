@@ -70,8 +70,9 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 | Manager | `manager@wms.local` | `Dev@12345` |
 | Staff | `staff@wms.local` | `Dev@12345` |
 
-- Emulator 的 Google 登入按鈕可能不能用，請用登入頁下方的 **Email／Password** 表單。
-- 真 Google 登入需要自己的 Firebase 專案與 OAuth 設定，見 `docs/06`。
+- **Emulator 支援模擬 Google 登入**：按「使用 Google 登入」→ 在彈窗按 **Add new account** → 輸入上表任一個 Email（例如 `manager@wms.local`）→ Sign in。模擬帳號只存在本機 Emulator。
+- Packer 的揀貨單以 seed UID 指派，用 Google 新建的 UID 會看不到舊揀貨單；示範 Packer 請用登入頁下方的 **Email／Password** 表單。
+- 正式環境的 Google 登入需在 Firebase Console 啟用 provider。**客戶**用已驗證的 Google Email 首次登入會自動開通為 CUSTOMER；**公司／員工**須由 Manager 在「使用者開通」加入 Email 並指派角色。見 [`docs/12`](./12-google-login.md)。
 
 ### 3.2 語言切換
 
@@ -247,6 +248,21 @@ Staff 登入後首頁是 **庫存作業 / Inventory Operations**（`/inventory`�
 - 按 **開啟 PDF / Open PDF** 以 Storage 下載 URL 開啟正式 A6 PDF；若 label 尚未產生 PDF 或檔案不存在會提示。
 - Packer 仍從打包頁產生／重印；Manager 此頁為唯讀檢視。
 
+### 7.8 使用者開通（Manager）
+
+- 左側選單 → **使用者開通 / User Access**（`/manager/allowed-users`）
+- 列出所有可登入的 `allowedUsers/{email}`：Email、名稱、角色、公司、啟用狀態、更新時間。
+- **客戶自助開通**：客戶第一次用已驗證的 Google 帳號登入時，系統會自動建立 `CUSTOMER`，此頁會出現該帳號並標示 **自助開通 / Self-service**；不需事先新增。
+- **公司／員工帳號**：必須由 Manager 在此新增並指派角色，自助登入只會得到 CUSTOMER。
+- **新增使用者**：
+  - Email 必須與對方的 Google 帳號完全相同（不分大小寫），建立後不可修改。
+  - 可多選角色；第一個角色是預設角色，對方登入後可在頁首切換。
+  - 選 `COMPANY_ADMIN`／`COMPANY_STAFF` 時必須填 `companyId`（例如 `MU_CLOTHING`）。
+  - 儲存後對方用「使用 Google 登入」即可進入；已存在的 Auth 帳號會即時更新 custom claims。
+- **停用**：關閉「允許登入」→ 清除 claims、停用 Auth 帳號、撤銷 refresh token；重新開啟即可恢復。停用的客戶不能再次自助開通。
+- 管理員不能停用自己或移除自己的 `WAREHOUSE_MANAGER` 角色。
+- 完整說明與正式環境 provider 啟用步驟見 [`docs/12`](./12-google-login.md)。
+
 ---
 
 ## 8. 完整流程 Demo（API Level）
@@ -317,8 +333,9 @@ npm run seed            # 重置 demo 資料
 | 取消／作廢／退貨 | ✅ 取消揀貨、取消派送、作廢 package、部分／全單退貨 |
 | 揀貨草稿 | ✅ 儲存／恢復；完成或取消時清除 |
 | 退貨檢驗／報廢 | ❌ 留待後續 |
-| Google 登入（emulator） | 不支援；請用 Email／Password |
-| 真 Firebase 部署 | ✅ 已部署；P1 新增 callable 需重新 deploy 並重跑 `seed:real` |
+| Google 登入（emulator） | ✅ 支援模擬帳號；Add new account 後輸入 seed Email |
+| Google 登入（正式） | 需 Console 啟用 provider；客戶可自助成為 CUSTOMER，公司／員工由 Manager 開通 |
+| 真 Firebase 部署 | ✅ 已部署；P1 新增 callable／使用者開通頁需重新 deploy，見 `docs/12` |
 | 主檔缺失的舊資料 | 入庫／上架會回 `SKU_NOT_FOUND`／`LOCATION_NOT_FOUND`；重跑 seed 或補主檔 |
 | 對帳資料量 | 一次讀取全部 inventory／locations／reservations；大量資料需分批 |
 | Offline PDA | MVP 不支援 |
@@ -332,7 +349,10 @@ npm run seed            # 重置 demo 資料
 | --- | --- | --- |
 | 登入後空白／401 | Emulator 未啟動 | 確認 `npm run emulators` 正在跑 |
 | `auth/unauthorized-domain` | 真 Google 登入 domain 未授權 | Console → Auth → Authorized domains |
-| `syncMyRole` permission denied | `allowedUsers/{email}` 不存在 | 跑 `npm run seed` |
+| 登入後顯示「此帳號目前無法登入」 | `allowedUsers/{email}` 已停用（`active=false`）；新客戶正常會自助開通 | Manager →「使用者開通」重新啟用；停用帳號不會自助重建 |
+| 新客戶登入後直接到「我的包裹」 | 客戶自助開通成功（CUSTOMER） | 正常；公司／員工請由 Manager 指派角色 |
+| 顯示「Email 尚未驗證」 | 沒有 `allowedUsers` 且 Email 未驗證 | 客戶改用 Google 登入或先完成 Email 驗證 |
+| Google 按鈕顯示「尚未啟用」 | 正式專案未啟用 provider | Console → Authentication → Sign-in method → Google；見 `docs/12` |
 | `/admin/data` 403 | 不是 Manager | 用 `manager@wms.local` 登入 |
 | 頁面看不到新功能 | 瀏覽器 cache | Ctrl + F5 |
 | Firestore emulator 啟動失敗 | Java 不是 21 | 安裝 JDK 21，設 `JAVA_HOME` |

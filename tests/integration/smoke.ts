@@ -206,8 +206,82 @@ async function main() {
 
   // Global reserved for SKU-002 was 12; the short pick consumed 2 but released
   // the full reservation of 3, leaving the three other active reservations (9).
-  const sku002AfterHandover = await getDoc(doc(db, 'inventory/SKU-002'));
+  const sku002AfterHandover = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-002'));
   assert.equal(sku002AfterHandover.get('reserved'), 9);
+
+  // ---- Manager user provisioning (Google / email allowlist) ----
+  const allowedEmail = `smoke.google.${Date.now()}@example.com`;
+  const createdAllowed = await call<{
+    user: { email: string; roles: string[]; active: boolean };
+  }>('upsertAllowedUser', {
+    email: allowedEmail,
+    name: 'Smoke Google User',
+    roles: ['WAREHOUSE_STAFF'],
+    active: true,
+  });
+  assert.equal(createdAllowed.user.email, allowedEmail);
+  assert.deepEqual(createdAllowed.user.roles, ['WAREHOUSE_STAFF']);
+  assert.equal(createdAllowed.user.active, true);
+
+  const allowedList = await call<{ users: { email: string }[] }>(
+    'listAllowedUsers',
+    {},
+  );
+  assert.ok(allowedList.users.some((user) => user.email === allowedEmail));
+
+  const disabledAllowed = await call<{
+    user: { roles: string[]; active: boolean };
+  }>('upsertAllowedUser', {
+    email: allowedEmail,
+    name: 'Smoke Google User',
+    roles: ['CUSTOMER'],
+    active: false,
+  });
+  assert.equal(disabledAllowed.user.active, false);
+  assert.deepEqual(disabledAllowed.user.roles, ['CUSTOMER']);
+
+  // A manager cannot remove their own WAREHOUSE_MANAGER role.
+  let selfDemotionCode = '';
+  try {
+    await call('upsertAllowedUser', {
+      email: 'manager@wms.local',
+      name: 'Manager',
+      roles: ['WAREHOUSE_STAFF'],
+      active: true,
+    });
+  } catch (error) {
+    selfDemotionCode = String(
+      (error as { details?: { code?: string } }).details?.code ?? '',
+    );
+  }
+  assert.equal(selfDemotionCode, 'VALIDATION_ERROR');
+
+  // The last active PACKER cannot be demoted or disabled (H-09 regression).
+  let lastPackerCode = '';
+  let lastPackerReason = '';
+  try {
+    await call('upsertAllowedUser', {
+      email: 'packer@wms.local',
+      name: 'Demo Packer',
+      roles: ['COMPANY_STAFF'],
+      companyId: 'MU_CLOTHING',
+      active: true,
+    });
+  } catch (error) {
+    const details = (error as { details?: { code?: string; reason?: string } }).details;
+    lastPackerCode = String(details?.code ?? '');
+    lastPackerReason = String(details?.reason ?? '');
+  }
+  assert.equal(lastPackerCode, 'VALIDATION_ERROR');
+  assert.equal(lastPackerReason, 'LAST_PACKER_ROLE');
+  const allowedAfterGuard = await call<{
+    users: { email: string; roles: string[]; active: boolean }[];
+  }>('listAllowedUsers', {});
+  const packerRow = allowedAfterGuard.users.find(
+    (user) => user.email === 'packer@wms.local',
+  );
+  assert.deepEqual(packerRow?.roles, ['PACKER']);
+  assert.equal(packerRow?.active, true);
 
   await call('upsertSku', {
     skuId: 'SKU-SMOKE',
@@ -231,11 +305,11 @@ async function main() {
     orderNo: reserveOrderNo,
   });
   assert.equal(reserved.status, 'ACTIVE');
-  const sku003Reserved = await getDoc(doc(db, 'inventory/SKU-003'));
+  const sku003Reserved = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-003'));
   assert.equal(sku003Reserved.get('reserved'), 2);
   assert.equal(sku003Reserved.get('available'), 28);
   await call('releaseReservation', { orderNo: reserveOrderNo, reason: 'smoke release' });
-  const sku003Released = await getDoc(doc(db, 'inventory/SKU-003'));
+  const sku003Released = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-003'));
   assert.equal(sku003Released.get('reserved'), 0);
   assert.equal(sku003Released.get('available'), 30);
 
@@ -265,7 +339,7 @@ async function main() {
   assert.equal(partialReturn.fullyReturned, false);
   assert.equal(partialReturn.status, 'HANDED_OVER');
   assert.equal(partialReturn.orderStatus, 'DISPATCHED');
-  const sku001AfterPartial = await getDoc(doc(db, 'inventory/SKU-001'));
+  const sku001AfterPartial = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001'));
   assert.equal(sku001AfterPartial.get('onHand'), 96);
   const orderAfterPartial = await getDoc(doc(db, `orders/${orderNo}`));
   assert.equal(orderAfterPartial.get('status'), 'DISPATCHED');
@@ -287,8 +361,8 @@ async function main() {
   assert.equal(returned.fullyReturned, true);
   assert.equal(returned.status, 'RETURNED');
   assert.equal(returned.orderStatus, 'RETURNED');
-  const sku001AfterReturn = await getDoc(doc(db, 'inventory/SKU-001'));
-  const sku002AfterReturn = await getDoc(doc(db, 'inventory/SKU-002'));
+  const sku001AfterReturn = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-001'));
+  const sku002AfterReturn = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-002'));
   assert.equal(sku001AfterReturn.get('onHand'), 100);
   assert.equal(sku002AfterReturn.get('onHand'), 50);
   const orderAfterReturn = await getDoc(doc(db, `orders/${orderNo}`));
@@ -332,6 +406,7 @@ async function main() {
     'receiveInbound',
     {
       receiptNo,
+      companyId: 'MU_CLOTHING',
       skuId: 'SKU-003',
       qty: 4,
       supplierName: 'Smoke Supplier',
@@ -343,6 +418,7 @@ async function main() {
 
   const duplicateInbound = await call<{ idempotent: boolean }>('receiveInbound', {
     receiptNo,
+    companyId: 'MU_CLOTHING',
     skuId: 'SKU-003',
     qty: 4,
     supplierName: 'Smoke Supplier',
@@ -360,6 +436,7 @@ async function main() {
   const newSkuReceiptNo = `INB-SMOKE-NEW-${Date.now()}`;
   const newSkuInbound = await call<{ onHand: number }>('receiveInbound', {
     receiptNo: newSkuReceiptNo,
+    companyId: 'MU_CLOTHING',
     skuId: 'SKU-SMOKE',
     qty: 3,
     supplierName: 'Smoke Supplier',
@@ -376,6 +453,7 @@ async function main() {
   const countId = `CC-SMOKE-${Date.now()}`;
   await call('submitCycleCount', {
     countId,
+    companyId: 'MU_CLOTHING',
     skuId: 'SKU-003',
     locationCode: 'LOC-C1',
     countedQty: 33,
@@ -394,6 +472,7 @@ async function main() {
 
   const adjusted = await call<{ onHand: number }>('adjustStock', {
     adjustmentId: `ADJ-SMOKE-${Date.now()}`,
+    companyId: 'MU_CLOTHING',
     skuId: 'SKU-003',
     qtyDelta: 2,
     reason: 'FOUND',
@@ -401,12 +480,13 @@ async function main() {
   });
   assert.equal(adjusted.onHand, 35);
 
-  const inventoryAfter = await getDoc(doc(db, 'inventory/SKU-003'));
+  const inventoryAfter = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-003'));
   assert.equal(inventoryAfter.get('onHand'), 35);
   assert.equal(inventoryAfter.get('available'), 35);
 
   // Reconciliation must be clean after all of the above flows.
   const reconciliation = await call<{ discrepancies: unknown[] }>('reconcileInventory', {
+    companyId: 'MU_CLOTHING',
     apply: false,
   });
   assert.equal(reconciliation.discrepancies.length, 0);
@@ -416,6 +496,7 @@ async function main() {
   try {
     await call('adjustStock', {
       adjustmentId: `ADJ-NEG-${Date.now()}`,
+      companyId: 'MU_CLOTHING',
       skuId: 'SKU-001',
       qtyDelta: -90,
       reason: 'SYSTEM_CORRECTION',
@@ -426,6 +507,66 @@ async function main() {
     );
   }
   assert.equal(negativeAvailableCode, 'INSUFFICIENT_AVAILABLE_STOCK');
+
+  // ---- Company portal: valid order creates reservation + pick list (H-14) ----
+  const sku003BeforeCompany = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-003'));
+
+  await signOut(auth);
+  await login('muclothing@wms.local');
+
+  const catalogBefore = await call<{
+    items: { skuId: string; available: number }[];
+  }>('listCompanyCatalog', {});
+  const sku003Before = catalogBefore.items.find((item) => item.skuId === 'SKU-003');
+  assert.ok(sku003Before && sku003Before.available >= 1);
+
+  const companyInput = {
+    idempotencyKey: randomUUID(),
+    items: [{ skuId: 'SKU-003', qty: 1 }],
+    destination: 'QA TEST ONLY - HKMU - DO NOT SHIP',
+    customerEmail: 'customer@wms.local',
+    note: 'smoke company order',
+  };
+  const companyOrder = await call<{
+    orderNo: string;
+    pickListNo: string;
+    status: string;
+    packerName: string;
+  }>('createCompanyOrder', companyInput);
+  assert.match(companyOrder.orderNo, /^ORD-\d{8}-\d{4}$/);
+  assert.equal(companyOrder.status, 'ALLOCATED');
+  assert.equal(companyOrder.packerName, 'Demo Packer');
+
+  const catalogAfter = await call<{
+    items: { skuId: string; available: number }[];
+  }>('listCompanyCatalog', {});
+  const sku003After = catalogAfter.items.find((item) => item.skuId === 'SKU-003');
+  assert.equal(sku003After?.available, (sku003Before?.available ?? 0) - 1);
+
+  // Replaying the same idempotency key returns the original order and must not
+  // reserve stock twice.
+  const companyReplay = await call<{ orderNo: string; pickListNo: string }>(
+    'createCompanyOrder',
+    companyInput,
+  );
+  assert.equal(companyReplay.orderNo, companyOrder.orderNo);
+  assert.equal(companyReplay.pickListNo, companyOrder.pickListNo);
+
+  await signOut(auth);
+  await login('manager@wms.local');
+  const companyPick = await getDoc(doc(db, `pickLists/${companyOrder.pickListNo}`));
+  assert.equal(companyPick.get('assigneeId'), packerUid);
+  assert.equal(companyPick.get('orderNo'), companyOrder.orderNo);
+  assert.equal(companyPick.get('status'), 'ASSIGNED');
+  const sku003AfterCompany = await getDoc(doc(db, 'inventory/MU_CLOTHING__SKU-003'));
+  assert.equal(
+    Number(sku003AfterCompany.get('reserved')),
+    Number(sku003BeforeCompany.get('reserved')) + 1,
+  );
+  assert.equal(
+    sku003AfterCompany.get('available'),
+    Number(sku003BeforeCompany.get('available')) - 1,
+  );
 
   console.log('Smoke test passed:', {
     orderNo,

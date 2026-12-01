@@ -2,6 +2,7 @@ import type { Transaction } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../shared/firestore';
 import { DomainError } from '../core/domain-error';
+import { inventoryDocId, inventoryLocationDocId } from './ids';
 import type {
   ConsumeInput,
   ConsumeItemPlan,
@@ -11,22 +12,18 @@ import type {
   ReservationReleasePlan,
 } from './inventory.port';
 
-export function inventoryLocationId(skuId: string, locationCode: string): string {
-  return `${skuId}__${locationCode}`;
-}
-
 /**
- * E's inventory implementation.
+ * Company-owned inventory implementation (3PL model).
  *
  * Data model:
- *   inventory/{skuId}                     onHand / reserved / available
- *   inventoryLocations/{skuId}__{loc}     physical bin balance
- *   reservations/{orderNo}                ACTIVE until handover consumes it
- *   stockMovements/{autoId}               append-only audit trail
+ *   inventory/{companyId}__{skuId}                       onHand / reserved / available
+ *   inventoryLocations/{companyId}__{skuId}__{loc}       physical bin balance
+ *   reservations/{orderNo}                                ACTIVE until handover consumes it
+ *   stockMovements/{autoId}                               append-only audit trail
  *
  * Invariants:
  *   available = onHand - reserved >= 0
- *   sum(inventoryLocations.qty) = onHand (when location tracking is used)
+ *   sum(company inventoryLocations.qty) = company onHand
  */
 export class FirestoreInventoryPort implements InventoryPort {
   async planConsume(tx: Transaction, input: ConsumeInput): Promise<ConsumePlan> {
@@ -41,8 +38,6 @@ export class FirestoreInventoryPort implements InventoryPort {
       totals.set(item.skuId, (totals.get(item.skuId) ?? 0) + item.qty);
     }
 
-    // Read the order's reservation: it defines exactly how much reserved
-    // stock may be consumed AND how much must be released on short picks.
     const reservationRef = db.doc(`reservations/${input.orderNo}`);
     const reservationSnap = await tx.get(reservationRef);
     if (!reservationSnap.exists) {
@@ -58,6 +53,17 @@ export class FirestoreInventoryPort implements InventoryPort {
         status: reservationSnap.get('status'),
       });
     }
+    const companyId =
+      typeof reservationSnap.get('companyId') === 'string'
+        ? reservationSnap.get('companyId')
+        : '';
+    if (!companyId) {
+      throw new DomainError('INVALID_STATE', {
+        reason: 'RESERVATION_COMPANY_MISSING',
+        orderNo: input.orderNo,
+      });
+    }
+
     const rawReservationItems = reservationSnap.get('items');
     if (!Array.isArray(rawReservationItems) || rawReservationItems.length === 0) {
       throw new DomainError('VALIDATION_ERROR', {
@@ -79,17 +85,22 @@ export class FirestoreInventoryPort implements InventoryPort {
       reservedBySku.set(skuId, (reservedBySku.get(skuId) ?? 0) + reservedQty);
     }
 
-    for (const skuId of totals.keys()) {
-      const reservedQty = reservedBySku.get(skuId) ?? 0;
-      if (reservedQty < totals.get(skuId)!) {
-        throw new DomainError('INVALID_STATE', {
-          reason: 'RESERVATION_MISMATCH',
-          orderNo: input.orderNo,
-          skuId,
-          required: totals.get(skuId),
-          reserved: reservedQty,
-        });
-      }
+    // One company-scoped bin read covers every SKU in this handover.
+    const locationSnap = await tx.get(
+      db.collection('inventoryLocations').where('companyId', '==', companyId),
+    );
+    const locationsBySku = new Map<
+      string,
+      { locationCode: string; qty: number }[]
+    >();
+    for (const doc of locationSnap.docs) {
+      const skuId = String(doc.get('skuId') ?? '');
+      const qty = Number(doc.get('qty') ?? 0);
+      const locationCode = String(doc.get('locationCode') ?? '');
+      if (!skuId || !locationCode || qty <= 0) continue;
+      const list = locationsBySku.get(skuId) ?? [];
+      list.push({ locationCode, qty });
+      locationsBySku.set(skuId, list);
     }
 
     const items: ConsumeItemPlan[] = [];
@@ -103,7 +114,7 @@ export class FirestoreInventoryPort implements InventoryPort {
     }[] = [];
 
     for (const [skuId, qty] of totals) {
-      const snap = await tx.get(db.doc(`inventory/${skuId}`));
+      const snap = await tx.get(db.doc(`inventory/${inventoryDocId(companyId, skuId)}`));
       const onHand = snap.exists ? Number(snap.get('onHand') ?? 0) : 0;
       const reserved = snap.exists ? Number(snap.get('reserved') ?? 0) : 0;
       const reservedQty = reservedBySku.get(skuId) ?? 0;
@@ -112,19 +123,9 @@ export class FirestoreInventoryPort implements InventoryPort {
         continue;
       }
 
-      const locationSnap = await tx.get(
-        db
-          .collection('inventoryLocations')
-          .where('skuId', '==', skuId)
-          .where('qty', '>', 0),
+      const locationDocs = (locationsBySku.get(skuId) ?? []).sort((a, b) =>
+        a.locationCode.localeCompare(b.locationCode),
       );
-      const locationDocs = locationSnap.docs
-        .map((doc) => ({
-          locationCode: String(doc.get('locationCode') ?? doc.id.split('__')[1] ?? doc.id),
-          qty: Number(doc.get('qty') ?? 0),
-        }))
-        .sort((a, b) => a.locationCode.localeCompare(b.locationCode));
-
       const locations: ConsumeLocationPlan[] = [];
       if (locationDocs.length > 0) {
         const locationQty = locationDocs.reduce((sum, doc) => sum + doc.qty, 0);
@@ -162,7 +163,7 @@ export class FirestoreInventoryPort implements InventoryPort {
     // Reserved SKUs that are entirely short-picked still need to be released.
     for (const [skuId, reservedQty] of reservedBySku) {
       if (totals.has(skuId)) continue;
-      const snap = await tx.get(db.doc(`inventory/${skuId}`));
+      const snap = await tx.get(db.doc(`inventory/${inventoryDocId(companyId, skuId)}`));
       if (!snap.exists) {
         throw new DomainError('NOT_FOUND', { skuId, reason: 'INVENTORY_NOT_FOUND' });
       }
@@ -184,6 +185,7 @@ export class FirestoreInventoryPort implements InventoryPort {
       _brand: 'ConsumePlan',
       dispatchNo: input.dispatchNo,
       orderNo: input.orderNo,
+      companyId,
       items,
       releases,
     };
@@ -193,7 +195,7 @@ export class FirestoreInventoryPort implements InventoryPort {
     for (const item of plan.items) {
       const afterOnHand = item.beforeOnHand - item.qty;
       const afterReserved = item.beforeReserved - item.reservedQty;
-      tx.update(db.doc(`inventory/${item.skuId}`), {
+      tx.update(db.doc(`inventory/${inventoryDocId(plan.companyId, item.skuId)}`), {
         onHand: afterOnHand,
         reserved: afterReserved,
         available: afterOnHand - afterReserved,
@@ -202,7 +204,13 @@ export class FirestoreInventoryPort implements InventoryPort {
 
       for (const location of item.locations) {
         tx.update(
-          db.doc(`inventoryLocations/${inventoryLocationId(item.skuId, location.locationCode)}`),
+          db.doc(
+            `inventoryLocations/${inventoryLocationDocId(
+              plan.companyId,
+              item.skuId,
+              location.locationCode,
+            )}`,
+          ),
           {
             qty: FieldValue.increment(-location.qty),
             updatedAt: FieldValue.serverTimestamp(),
@@ -211,6 +219,7 @@ export class FirestoreInventoryPort implements InventoryPort {
       }
 
       tx.create(db.collection('stockMovements').doc(), {
+        companyId: plan.companyId,
         skuId: item.skuId,
         type: 'DISPATCH',
         qty: item.qty,
@@ -225,6 +234,7 @@ export class FirestoreInventoryPort implements InventoryPort {
       const releasedQty = item.reservedQty - item.qty;
       if (releasedQty > 0) {
         tx.create(db.collection('stockMovements').doc(), {
+          companyId: plan.companyId,
           skuId: item.skuId,
           type: 'RESERVATION_RELEASE',
           qty: releasedQty,
@@ -240,12 +250,16 @@ export class FirestoreInventoryPort implements InventoryPort {
 
     for (const release of plan.releases) {
       const afterReserved = release.beforeReserved - release.qty;
-      tx.update(db.doc(`inventory/${release.skuId}`), {
-        reserved: afterReserved,
-        available: release.beforeOnHand - afterReserved,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      tx.update(
+        db.doc(`inventory/${inventoryDocId(plan.companyId, release.skuId)}`),
+        {
+          reserved: afterReserved,
+          available: release.beforeOnHand - afterReserved,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+      );
       tx.create(db.collection('stockMovements').doc(), {
+        companyId: plan.companyId,
         skuId: release.skuId,
         type: 'RESERVATION_RELEASE',
         qty: release.qty,
@@ -278,6 +292,12 @@ export class FirestoreInventoryPort implements InventoryPort {
         reason: 'RESERVATION_NOT_ACTIVE',
         orderNo,
         status: snap.get('status'),
+      });
+    }
+    if (typeof snap.get('companyId') !== 'string' || !snap.get('companyId')) {
+      throw new DomainError('INVALID_STATE', {
+        reason: 'RESERVATION_COMPANY_MISSING',
+        orderNo,
       });
     }
     const items = snap.get('items');

@@ -15,12 +15,11 @@ import { requireRoleWithIdentity } from '../../shared/roles';
 import { auditData } from '../../shared/audit';
 import { requireActiveLocation, requireActiveSku } from '../../shared/master-data';
 import { DomainError } from '../../core/domain-error';
+import { inventoryDocId, inventoryLocationDocId } from '../../inventory/ids';
+import { requireInventoryActor } from './inventory-context';
 
 const STAFF_ROLES = ['WAREHOUSE_STAFF', 'WAREHOUSE_MANAGER'] as const;
-
-function locationDocId(skuId: string, locationCode: string): string {
-  return `${skuId}__${locationCode}`;
-}
+const MANAGER_ROLES = ['WAREHOUSE_MANAGER'] as const;
 
 function requestId(request: Parameters<typeof requireRoleWithIdentity>[0]): string | undefined {
   const value = request.rawRequest?.headers?.['x-request-id'];
@@ -28,14 +27,17 @@ function requestId(request: Parameters<typeof requireRoleWithIdentity>[0]): stri
 }
 
 /**
- * E-UC1: receive goods from a supplier.
- * Increases onHand and the receiving-dock bin balance. Idempotent by receiptNo.
+ * E-UC1: receive goods from a supplier into a company-owned inventory pool.
+ * Increases company onHand and the receiving-dock bin balance.
  */
 export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) => {
-  const { uid, role } = requireRoleWithIdentity(request, ...STAFF_ROLES);
   const parsed = receiveInboundInput.safeParse(request.data);
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
+  const actor = await requireInventoryActor(request, {
+    staffRoles: STAFF_ROLES,
+    inputCompanyId: input.companyId,
+  });
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
@@ -43,6 +45,7 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       const receiptSnap = await tx.get(receiptRef);
       if (receiptSnap.exists) {
         const sameReceipt =
+          receiptSnap.get('companyId') === actor.companyId &&
           receiptSnap.get('skuId') === input.skuId &&
           Number(receiptSnap.get('qty') ?? 0) === input.qty;
         if (!sameReceipt) {
@@ -51,6 +54,7 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
         return {
           data: {
             receiptNo: input.receiptNo,
+            companyId: actor.companyId,
             skuId: input.skuId,
             qty: input.qty,
             locationCode: String(receiptSnap.get('locationCode') ?? 'RECEIVING'),
@@ -62,13 +66,19 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       await requireActiveSku(tx, input.skuId);
       const locationCode = input.locationCode ?? 'RECEIVING';
       await requireActiveLocation(tx, locationCode);
-      const inventoryRef = db.doc(`inventory/${input.skuId}`);
+      const inventoryRef = db.doc(
+        `inventory/${inventoryDocId(actor.companyId, input.skuId)}`,
+      );
       const inventorySnap = await tx.get(inventoryRef);
       const onHand = inventorySnap.exists ? Number(inventorySnap.get('onHand') ?? 0) : 0;
       const reserved = inventorySnap.exists ? Number(inventorySnap.get('reserved') ?? 0) : 0;
 
       const locationRef = db.doc(
-        `inventoryLocations/${locationDocId(input.skuId, locationCode)}`,
+        `inventoryLocations/${inventoryLocationDocId(
+          actor.companyId,
+          input.skuId,
+          locationCode,
+        )}`,
       );
       const locationSnap = await tx.get(locationRef);
       const beforeLocationQty = locationSnap.exists
@@ -79,6 +89,7 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       tx.set(
         inventoryRef,
         {
+          companyId: actor.companyId,
           skuId: input.skuId,
           onHand: afterOnHand,
           reserved,
@@ -90,6 +101,7 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       tx.set(
         locationRef,
         {
+          companyId: actor.companyId,
           skuId: input.skuId,
           locationCode,
           qty: beforeLocationQty + input.qty,
@@ -99,6 +111,8 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       );
       tx.create(receiptRef, {
         receiptNo: input.receiptNo,
+        companyId: actor.companyId,
+        companyName: actor.companyName,
         skuId: input.skuId,
         qty: input.qty,
         putAwayQty: 0,
@@ -106,10 +120,11 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
         locationCode,
         status: 'RECEIVED',
         note: input.note ?? null,
-        receivedBy: uid,
+        receivedBy: actor.uid,
         receivedAt: FieldValue.serverTimestamp(),
       });
       tx.create(db.collection('stockMovements').doc(), {
+        companyId: actor.companyId,
         skuId: input.skuId,
         type: 'INBOUND',
         qty: input.qty,
@@ -126,12 +141,17 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       tx.create(
         db.collection('auditLogs').doc(),
         auditData({
-          actorUid: uid,
-          actorRole: role,
+          actorUid: actor.uid,
+          actorRole: actor.role,
           action: 'INBOUND_RECEIVED',
           entityType: 'inboundReceipt',
           entityId: input.receiptNo,
-          after: { skuId: input.skuId, qty: input.qty, locationCode },
+          after: {
+            companyId: actor.companyId,
+            skuId: input.skuId,
+            qty: input.qty,
+            locationCode,
+          },
           requestId: requestId(request),
         }),
       );
@@ -139,6 +159,7 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
       return {
         data: {
           receiptNo: input.receiptNo,
+          companyId: actor.companyId,
           skuId: input.skuId,
           qty: input.qty,
           locationCode,
@@ -150,12 +171,27 @@ export const receiveInbound = onCall({ region: 'asia-east1' }, async (request) =
   );
 });
 
-/** E-UC2: move received goods from the dock to a storage location. */
+/** E-UC2: move received company goods from the dock to a storage location. */
 export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
-  const { uid, role } = requireRoleWithIdentity(request, ...STAFF_ROLES);
   const parsed = putAwayInput.safeParse(request.data);
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
+
+  const receiptPreview = await db.doc(`inboundReceipts/${input.receiptNo}`).get();
+  if (!receiptPreview.exists) {
+    throw new DomainError('NOT_FOUND', { receiptNo: input.receiptNo });
+  }
+  const receiptCompanyId = String(receiptPreview.get('companyId') ?? '');
+  if (!receiptCompanyId) {
+    throw new DomainError('INVALID_STATE', {
+      reason: 'RECEIPT_COMPANY_MISSING',
+      receiptNo: input.receiptNo,
+    });
+  }
+  const actor = await requireInventoryActor(request, {
+    staffRoles: STAFF_ROLES,
+    expectedCompanyId: receiptCompanyId,
+  });
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
@@ -163,6 +199,9 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
       const receiptSnap = await tx.get(receiptRef);
       if (!receiptSnap.exists) {
         throw new DomainError('NOT_FOUND', { receiptNo: input.receiptNo });
+      }
+      if (receiptSnap.get('companyId') !== actor.companyId) {
+        throw new DomainError('FORBIDDEN', { reason: 'COMPANY_MISMATCH' });
       }
       if (receiptSnap.get('skuId') !== input.skuId) {
         throw new DomainError('VALIDATION_ERROR', {
@@ -192,14 +231,23 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
         });
       }
 
-      const inventoryRef = db.doc(`inventory/${input.skuId}`);
+      const inventoryRef = db.doc(
+        `inventory/${inventoryDocId(actor.companyId, input.skuId)}`,
+      );
       const inventorySnap = await tx.get(inventoryRef);
       if (!inventorySnap.exists) {
-        throw new DomainError('NOT_FOUND', { skuId: input.skuId });
+        throw new DomainError('NOT_FOUND', {
+          companyId: actor.companyId,
+          skuId: input.skuId,
+        });
       }
 
       const fromRef = db.doc(
-        `inventoryLocations/${locationDocId(input.skuId, fromLocation)}`,
+        `inventoryLocations/${inventoryLocationDocId(
+          actor.companyId,
+          input.skuId,
+          fromLocation,
+        )}`,
       );
       const fromSnap = await tx.get(fromRef);
       const beforeFromQty = fromSnap.exists ? Number(fromSnap.get('qty') ?? 0) : 0;
@@ -213,7 +261,11 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
       }
 
       const toRef = db.doc(
-        `inventoryLocations/${locationDocId(input.skuId, input.toLocationCode)}`,
+        `inventoryLocations/${inventoryLocationDocId(
+          actor.companyId,
+          input.skuId,
+          input.toLocationCode,
+        )}`,
       );
       const toSnap = await tx.get(toRef);
       const beforeToQty = toSnap.exists ? Number(toSnap.get('qty') ?? 0) : 0;
@@ -230,6 +282,7 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
       tx.set(
         toRef,
         {
+          companyId: actor.companyId,
           skuId: input.skuId,
           locationCode: input.toLocationCode,
           qty: beforeToQty + input.qty,
@@ -238,6 +291,7 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
         { merge: true },
       );
       tx.create(db.collection('stockMovements').doc(), {
+        companyId: actor.companyId,
         skuId: input.skuId,
         type: 'PUT_AWAY',
         qty: input.qty,
@@ -251,12 +305,18 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
       tx.create(
         db.collection('auditLogs').doc(),
         auditData({
-          actorUid: uid,
-          actorRole: role,
+          actorUid: actor.uid,
+          actorRole: actor.role,
           action: 'PUT_AWAY',
           entityType: 'inboundReceipt',
           entityId: input.receiptNo,
-          after: { skuId: input.skuId, qty: input.qty, fromLocation, toLocation: input.toLocationCode },
+          after: {
+            companyId: actor.companyId,
+            skuId: input.skuId,
+            qty: input.qty,
+            fromLocation,
+            toLocation: input.toLocationCode,
+          },
           requestId: requestId(request),
         }),
       );
@@ -264,6 +324,7 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
       return {
         data: {
           receiptNo: input.receiptNo,
+          companyId: actor.companyId,
           skuId: input.skuId,
           qty: input.qty,
           fromLocation,
@@ -276,12 +337,15 @@ export const putAway = onCall({ region: 'asia-east1' }, async (request) => {
   );
 });
 
-/** E-UC3: submit a cycle count for manager approval. No stock change yet. */
+/** E-UC3: submit a company cycle count for manager approval. */
 export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request) => {
-  const { uid, role } = requireRoleWithIdentity(request, ...STAFF_ROLES);
   const parsed = submitCycleCountInput.safeParse(request.data);
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
+  const actor = await requireInventoryActor(request, {
+    staffRoles: STAFF_ROLES,
+    inputCompanyId: input.companyId,
+  });
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
@@ -294,19 +358,31 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
       await requireActiveSku(tx, input.skuId);
       if (input.locationCode) await requireActiveLocation(tx, input.locationCode);
 
-      const inventoryRef = db.doc(`inventory/${input.skuId}`);
+      const inventoryRef = db.doc(
+        `inventory/${inventoryDocId(actor.companyId, input.skuId)}`,
+      );
       const inventorySnap = await tx.get(inventoryRef);
       if (!inventorySnap.exists) {
-        throw new DomainError('NOT_FOUND', { skuId: input.skuId });
+        throw new DomainError('NOT_FOUND', {
+          companyId: actor.companyId,
+          skuId: input.skuId,
+        });
       }
 
       let systemQty = Number(inventorySnap.get('onHand') ?? 0);
       if (input.locationCode) {
         const locationSnap = await tx.get(
-          db.doc(`inventoryLocations/${locationDocId(input.skuId, input.locationCode)}`),
+          db.doc(
+            `inventoryLocations/${inventoryLocationDocId(
+              actor.companyId,
+              input.skuId,
+              input.locationCode,
+            )}`,
+          ),
         );
         if (!locationSnap.exists) {
           throw new DomainError('NOT_FOUND', {
+            companyId: actor.companyId,
             skuId: input.skuId,
             locationCode: input.locationCode,
           });
@@ -317,6 +393,8 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
       const difference = input.countedQty - systemQty;
       tx.create(countRef, {
         countId: input.countId,
+        companyId: actor.companyId,
+        companyName: actor.companyName,
         skuId: input.skuId,
         locationCode: input.locationCode ?? null,
         systemQty,
@@ -324,19 +402,25 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
         difference,
         status: 'PENDING' as CycleCountStatus,
         version: 1,
-        countedBy: uid,
+        countedBy: actor.uid,
         countedAt: FieldValue.serverTimestamp(),
         note: input.note ?? null,
       });
       tx.create(
         db.collection('auditLogs').doc(),
         auditData({
-          actorUid: uid,
-          actorRole: role,
+          actorUid: actor.uid,
+          actorRole: actor.role,
           action: 'CYCLE_COUNT_SUBMITTED',
           entityType: 'cycleCount',
           entityId: input.countId,
-          after: { skuId: input.skuId, systemQty, countedQty: input.countedQty, difference },
+          after: {
+            companyId: actor.companyId,
+            skuId: input.skuId,
+            systemQty,
+            countedQty: input.countedQty,
+            difference,
+          },
           requestId: requestId(request),
         }),
       );
@@ -344,6 +428,7 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
       return {
         data: {
           countId: input.countId,
+          companyId: actor.companyId,
           skuId: input.skuId,
           systemQty,
           countedQty: input.countedQty,
@@ -356,7 +441,7 @@ export const submitCycleCount = onCall({ region: 'asia-east1' }, async (request)
   );
 });
 
-/** E-UC3 (approval): manager approves or rejects a cycle count. */
+/** E-UC3 (approval): manager approves or rejects a company cycle count. */
 export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request) => {
   const { uid, role } = requireRoleWithIdentity(request, 'WAREHOUSE_MANAGER');
   const parsed = approveCycleCountInput.safeParse(request.data);
@@ -370,6 +455,7 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
       if (!countSnap.exists) throw new DomainError('NOT_FOUND', { countId: input.countId });
 
       const count = countSnap.data() as {
+        companyId?: string;
         skuId: string;
         locationCode: string | null;
         systemQty: number;
@@ -379,6 +465,12 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
         version: number;
         note?: string | null;
       };
+      if (!count.companyId) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'COUNT_COMPANY_MISSING',
+          countId: input.countId,
+        });
+      }
       if (count.version !== input.version) {
         throw new DomainError('VERSION_CONFLICT', { currentVersion: count.version });
       }
@@ -386,9 +478,16 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
         throw new DomainError('INVALID_STATE', { currentStatus: count.status });
       }
 
-      const inventoryRef = db.doc(`inventory/${count.skuId}`);
+      const inventoryRef = db.doc(
+        `inventory/${inventoryDocId(count.companyId, count.skuId)}`,
+      );
       const inventorySnap = await tx.get(inventoryRef);
-      if (!inventorySnap.exists) throw new DomainError('NOT_FOUND', { skuId: count.skuId });
+      if (!inventorySnap.exists) {
+        throw new DomainError('NOT_FOUND', {
+          companyId: count.companyId,
+          skuId: count.skuId,
+        });
+      }
       const onHand = Number(inventorySnap.get('onHand') ?? 0);
       const reserved = Number(inventorySnap.get('reserved') ?? 0);
 
@@ -396,7 +495,11 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
       let locationQty = 0;
       if (count.locationCode) {
         locationRef = db.doc(
-          `inventoryLocations/${locationDocId(count.skuId, count.locationCode)}`,
+          `inventoryLocations/${inventoryLocationDocId(
+            count.companyId,
+            count.skuId,
+            count.locationCode,
+          )}`,
         );
         const locationSnap = await tx.get(locationRef);
         locationQty = locationSnap.exists ? Number(locationSnap.get('qty') ?? 0) : 0;
@@ -436,6 +539,7 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
             });
           }
           tx.create(db.collection('stockMovements').doc(), {
+            companyId: count.companyId,
             skuId: count.skuId,
             type: 'ADJUSTMENT',
             qty: count.difference,
@@ -481,6 +585,7 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
             status: input.approve ? 'APPROVED' : 'REJECTED',
             version: nextVersion,
             difference: count.difference,
+            companyId: count.companyId,
           },
           requestId: requestId(request),
         }),
@@ -489,6 +594,7 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
       return {
         data: {
           countId: input.countId,
+          companyId: count.companyId,
           status: input.approve ? ('APPROVED' as const) : ('REJECTED' as const),
           version: nextVersion,
           onHand: input.approve ? onHand + count.difference : onHand,
@@ -498,12 +604,15 @@ export const approveCycleCount = onCall({ region: 'asia-east1' }, async (request
   );
 });
 
-/** E-UC4: manager stock adjustment (+/-) outside a cycle count. */
+/** E-UC4: company inventory adjustment (+/-) outside a cycle count. */
 export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
-  const { uid, role } = requireRoleWithIdentity(request, 'WAREHOUSE_MANAGER');
   const parsed = adjustStockInput.safeParse(request.data);
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const input = parsed.data;
+  const actor = await requireInventoryActor(request, {
+    staffRoles: MANAGER_ROLES,
+    inputCompanyId: input.companyId,
+  });
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
@@ -511,6 +620,7 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
       const adjustmentSnap = await tx.get(adjustmentRef);
       if (adjustmentSnap.exists) {
         const sameAdjustment =
+          adjustmentSnap.get('companyId') === actor.companyId &&
           adjustmentSnap.get('skuId') === input.skuId &&
           Number(adjustmentSnap.get('qtyDelta') ?? 0) === input.qtyDelta;
         if (!sameAdjustment) {
@@ -524,9 +634,16 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
       await requireActiveSku(tx, input.skuId);
       if (input.locationCode) await requireActiveLocation(tx, input.locationCode);
 
-      const inventoryRef = db.doc(`inventory/${input.skuId}`);
+      const inventoryRef = db.doc(
+        `inventory/${inventoryDocId(actor.companyId, input.skuId)}`,
+      );
       const inventorySnap = await tx.get(inventoryRef);
-      if (!inventorySnap.exists) throw new DomainError('NOT_FOUND', { skuId: input.skuId });
+      if (!inventorySnap.exists) {
+        throw new DomainError('NOT_FOUND', {
+          companyId: actor.companyId,
+          skuId: input.skuId,
+        });
+      }
       const onHand = Number(inventorySnap.get('onHand') ?? 0);
       const reserved = Number(inventorySnap.get('reserved') ?? 0);
       const afterOnHand = onHand + input.qtyDelta;
@@ -544,11 +661,16 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
       let locationQty = 0;
       if (input.locationCode) {
         locationRef = db.doc(
-          `inventoryLocations/${locationDocId(input.skuId, input.locationCode)}`,
+          `inventoryLocations/${inventoryLocationDocId(
+            actor.companyId,
+            input.skuId,
+            input.locationCode,
+          )}`,
         );
         const locationSnap = await tx.get(locationRef);
         if (!locationSnap.exists) {
           throw new DomainError('NOT_FOUND', {
+            companyId: actor.companyId,
             skuId: input.skuId,
             locationCode: input.locationCode,
           });
@@ -576,6 +698,7 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
         });
       }
       tx.create(db.collection('stockMovements').doc(), {
+        companyId: actor.companyId,
         skuId: input.skuId,
         type: 'ADJUSTMENT',
         qty: input.qtyDelta,
@@ -589,12 +712,15 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
       });
       const response = {
         adjustmentId: input.adjustmentId,
+        companyId: actor.companyId,
         skuId: input.skuId,
         qtyDelta: input.qtyDelta,
         onHand: afterOnHand,
       };
       tx.create(adjustmentRef, {
         adjustmentId: input.adjustmentId,
+        companyId: actor.companyId,
+        companyName: actor.companyName,
         skuId: input.skuId,
         qtyDelta: input.qtyDelta,
         reason: input.reason,
@@ -602,20 +728,25 @@ export const adjustStock = onCall({ region: 'asia-east1' }, async (request) => {
         note: input.note ?? null,
         beforeOnHand: onHand,
         afterOnHand,
-        adjustedBy: uid,
+        adjustedBy: actor.uid,
         createdAt: FieldValue.serverTimestamp(),
         response,
       });
       tx.create(
         db.collection('auditLogs').doc(),
         auditData({
-          actorUid: uid,
-          actorRole: role,
+          actorUid: actor.uid,
+          actorRole: actor.role,
           action: 'STOCK_ADJUSTED',
           entityType: 'inventory',
           entityId: input.skuId,
           before: { onHand },
-          after: { onHand: afterOnHand, qtyDelta: input.qtyDelta, reason: input.reason },
+          after: {
+            companyId: actor.companyId,
+            onHand: afterOnHand,
+            qtyDelta: input.qtyDelta,
+            reason: input.reason,
+          },
           requestId: requestId(request),
         }),
       );

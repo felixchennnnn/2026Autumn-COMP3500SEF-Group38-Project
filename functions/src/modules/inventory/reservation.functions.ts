@@ -11,6 +11,7 @@ import { mapDomainErrors } from '../../shared/map-domain-errors';
 import { requireRoleWithIdentity } from '../../shared/roles';
 import { auditData } from '../../shared/audit';
 import { DomainError } from '../../core/domain-error';
+import { inventoryDocId } from '../../inventory/ids';
 
 function requestId(request: Parameters<typeof requireRoleWithIdentity>[0]): string | undefined {
   const value = request.rawRequest?.headers?.['x-request-id'];
@@ -70,6 +71,16 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
           reason: 'ORDER_NOT_RESERVABLE',
         });
       }
+      const companyId =
+        typeof orderSnap.get('companyId') === 'string'
+          ? orderSnap.get('companyId')
+          : '';
+      if (!companyId) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'ORDER_COMPANY_MISSING',
+          orderNo: input.orderNo,
+        });
+      }
 
       const orderItemsSnap = await tx.get(orderRef.collection('items'));
       if (orderItemsSnap.empty) {
@@ -98,7 +109,9 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
       const shortages: { skuId: string; required: number; available: number }[] = [];
 
       for (const [skuId, qty] of totals) {
-        const inventorySnap = await tx.get(db.doc(`inventory/${skuId}`));
+        const inventorySnap = await tx.get(
+          db.doc(`inventory/${inventoryDocId(companyId, skuId)}`),
+        );
         if (!inventorySnap.exists) {
           shortages.push({ skuId, required: qty, available: 0 });
           continue;
@@ -120,12 +133,13 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
       const items = Array.from(totals, ([skuId, qty]) => ({ skuId, qty }));
       for (const plan of plans) {
         const afterReserved = plan.reserved + plan.qty;
-        tx.update(db.doc(`inventory/${plan.skuId}`), {
+        tx.update(db.doc(`inventory/${inventoryDocId(companyId, plan.skuId)}`), {
           reserved: afterReserved,
           available: plan.onHand - afterReserved,
           updatedAt: FieldValue.serverTimestamp(),
         });
         tx.create(db.collection('stockMovements').doc(), {
+          companyId,
           skuId: plan.skuId,
           type: 'RESERVATION',
           qty: plan.qty,
@@ -140,6 +154,7 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
 
       tx.create(reservationRef, {
         orderNo: input.orderNo,
+        companyId,
         status: 'ACTIVE',
         items,
         createdBy: uid,
@@ -154,7 +169,7 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
           action: 'RESERVATION_CREATED',
           entityType: 'reservation',
           entityId: input.orderNo,
-          after: { items },
+          after: { items, companyId },
           requestId: requestId(request),
         }),
       );
@@ -162,6 +177,7 @@ export const reserveOrder = onCall({ region: 'asia-east1' }, async (request) => 
       return {
         data: {
           orderNo: input.orderNo,
+          companyId,
           status: 'ACTIVE' as const,
           items,
           idempotent: false,
@@ -201,6 +217,16 @@ export const releaseReservation = onCall({ region: 'asia-east1' }, async (reques
           status: reservationSnap.get('status'),
         });
       }
+      const companyId =
+        typeof reservationSnap.get('companyId') === 'string'
+          ? reservationSnap.get('companyId')
+          : '';
+      if (!companyId) {
+        throw new DomainError('INVALID_STATE', {
+          reason: 'RESERVATION_COMPANY_MISSING',
+          orderNo: input.orderNo,
+        });
+      }
 
       const items = parseReservationItems(reservationSnap.get('items'));
       const plans: {
@@ -210,9 +236,15 @@ export const releaseReservation = onCall({ region: 'asia-east1' }, async (reques
         reserved: number;
       }[] = [];
       for (const item of items) {
-        const inventorySnap = await tx.get(db.doc(`inventory/${item.skuId}`));
+        const inventorySnap = await tx.get(
+          db.doc(`inventory/${inventoryDocId(companyId, item.skuId)}`),
+        );
         if (!inventorySnap.exists) {
-          throw new DomainError('NOT_FOUND', { skuId: item.skuId, reason: 'INVENTORY_NOT_FOUND' });
+          throw new DomainError('NOT_FOUND', {
+            companyId,
+            skuId: item.skuId,
+            reason: 'INVENTORY_NOT_FOUND',
+          });
         }
         plans.push({
           skuId: item.skuId,
@@ -224,12 +256,13 @@ export const releaseReservation = onCall({ region: 'asia-east1' }, async (reques
 
       for (const plan of plans) {
         const afterReserved = Math.max(0, plan.reserved - plan.qty);
-        tx.update(db.doc(`inventory/${plan.skuId}`), {
+        tx.update(db.doc(`inventory/${inventoryDocId(companyId, plan.skuId)}`), {
           reserved: afterReserved,
           available: plan.onHand - afterReserved,
           updatedAt: FieldValue.serverTimestamp(),
         });
         tx.create(db.collection('stockMovements').doc(), {
+          companyId,
           skuId: plan.skuId,
           type: 'RESERVATION_RELEASE',
           qty: plan.qty,
@@ -257,7 +290,7 @@ export const releaseReservation = onCall({ region: 'asia-east1' }, async (reques
           action: 'RESERVATION_RELEASED',
           entityType: 'reservation',
           entityId: input.orderNo,
-          after: { items, reason: input.reason ?? null },
+          after: { items, reason: input.reason ?? null, companyId },
           requestId: requestId(request),
         }),
       );
@@ -265,6 +298,7 @@ export const releaseReservation = onCall({ region: 'asia-east1' }, async (reques
       return {
         data: {
           orderNo: input.orderNo,
+          companyId,
           status: 'RELEASED' as const,
           idempotent: false,
         },
@@ -293,17 +327,26 @@ export const reconcileInventory = onCall({ region: 'asia-east1' }, async (reques
   const parsed = reconcileInventoryInput.safeParse(request.data ?? {});
   if (!parsed.success) throw appError('VALIDATION_ERROR', { issues: parsed.error.issues });
   const apply = parsed.data.apply ?? false;
+  const companyId = (parsed.data.companyId ?? '').trim();
+  if (!companyId) {
+    throw appError('VALIDATION_ERROR', { message: '缺少貨主公司 companyId' });
+  }
 
   return mapDomainErrors(async () =>
     db.runTransaction(async (tx) => {
-      const inventorySnap = await tx.get(db.collection('inventory'));
-      const reservationsSnap = await tx.get(
-        db.collection('reservations').where('status', '==', 'ACTIVE'),
+      const inventorySnap = await tx.get(
+        db.collection('inventory').where('companyId', '==', companyId),
       );
-      const locationsSnap = await tx.get(db.collection('inventoryLocations'));
+      const reservationsSnap = await tx.get(
+        db.collection('reservations').where('companyId', '==', companyId),
+      );
+      const locationsSnap = await tx.get(
+        db.collection('inventoryLocations').where('companyId', '==', companyId),
+      );
 
       const expectedReserved = new Map<string, number>();
       for (const doc of reservationsSnap.docs) {
+        if (doc.get('status') !== 'ACTIVE') continue;
         for (const item of parseReservationItems(doc.get('items'))) {
           expectedReserved.set(
             item.skuId,
@@ -327,7 +370,9 @@ export const reconcileInventory = onCall({ region: 'asia-east1' }, async (reques
       const fixes: { skuId: string; reserved: number; available: number }[] = [];
 
       for (const doc of inventorySnap.docs) {
-        const skuId = doc.id;
+        const skuId = String(
+          doc.get('skuId') ?? doc.id.split('__')[1] ?? doc.id,
+        );
         const onHand = Number(doc.get('onHand') ?? 0);
         const reserved = Number(doc.get('reserved') ?? 0);
         const available = Number(doc.get('available') ?? 0);
@@ -376,7 +421,7 @@ export const reconcileInventory = onCall({ region: 'asia-east1' }, async (reques
 
       if (apply) {
         for (const fix of fixes) {
-          tx.update(db.doc(`inventory/${fix.skuId}`), {
+          tx.update(db.doc(`inventory/${inventoryDocId(companyId, fix.skuId)}`), {
             reserved: fix.reserved,
             available: fix.available,
             updatedAt: FieldValue.serverTimestamp(),
@@ -390,8 +435,12 @@ export const reconcileInventory = onCall({ region: 'asia-east1' }, async (reques
               actorRole: role,
               action: 'INVENTORY_RECONCILED',
               entityType: 'inventory',
-              entityId: 'all',
-              after: { fixed: fixes.length, discrepancies: discrepancies.length },
+              entityId: companyId,
+              after: {
+                companyId,
+                fixed: fixes.length,
+                discrepancies: discrepancies.length,
+              },
               requestId: requestId(request),
             }),
           );
@@ -400,6 +449,7 @@ export const reconcileInventory = onCall({ region: 'asia-east1' }, async (reques
 
       return {
         data: {
+          companyId,
           checked: inventorySnap.size,
           apply,
           fixed: apply ? fixes.length : 0,

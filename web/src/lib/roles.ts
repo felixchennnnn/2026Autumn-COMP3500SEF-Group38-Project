@@ -10,6 +10,11 @@ export function roleHome(role: Role | null): string {
       return '/manager/overview';
     case 'WAREHOUSE_STAFF':
       return '/inventory';
+    case 'CUSTOMER':
+      return '/customer/shipments';
+    case 'COMPANY_ADMIN':
+    case 'COMPANY_STAFF':
+      return '/company/orders';
     default:
       return '/login';
   }

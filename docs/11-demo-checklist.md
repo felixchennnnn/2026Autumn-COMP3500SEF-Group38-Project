@@ -51,6 +51,8 @@ npm run dev:web:emulator
 
 登入頁下方有 **本機 Emulator 測試帳號**，直接按 **以測試帳號登入** 即可（預設 Packer）。
 
+**Google 登入（可選展示）**：按「使用 Google 登入」→ 彈窗按 **Add new account** → 輸入 `manager@wms.local`（或上表其他 Email）→ **Sign in with Google.com**。這是 Auth Emulator 的模擬 Google，不需要真實 Google 帳號；輸入全新 Email 會自動開通為客戶（CUSTOMER）。Packer 的舊揀貨單綁 seed UID，示範 Packer 請用 Email／Password。
+
 ---
 
 ## 2. Demo 流程（約 6–8 分鐘）
@@ -131,6 +133,16 @@ npm run dev:web:emulator
 6. 對 `ORD-20261030-0003` 的 `PKG-20261030-0001` 按 **作廢包裝**（Packer 角色），或對已交接的派送單做 **部分退貨**，再退剩餘數量（Manager）。
 
 **講點**：例外流程都是補償交易，會同步更新訂單狀態、package lock、庫存與 audit log。
+
+### ⑧ Manager：使用者開通與 Google 登入（可選，1 分鐘）
+
+1. **客戶自助開通**：在登入頁按 **使用 Google 登入** → **Add new account** → 輸入一個全新 Email（例如 `demo.customer@wms.local`）→ 會自動成為 CUSTOMER 並進入「我的包裹」。
+2. 登出 → 用 `manager@wms.local` 登入 → 左側 **使用者開通**：該客戶已出現並標示 **自助開通**。
+3. 按 **新增使用者**，Email 填 `demo.staff@wms.local`，角色選 `WAREHOUSE_STAFF` → 儲存。
+4. 登出 → **使用 Google 登入** → **Add new account** → 輸入 `demo.staff@wms.local` → 進入 Staff 首頁（公司／員工角色必須由 Manager 開通）。
+5. 回到 Manager 編輯該 Staff → 關閉 **允許登入** → 對方再登入會被拒絕。
+
+**講點**：客戶用已驗證 Google Email 自助成為 CUSTOMER，只能看自己的包裹；公司／員工角色不會自動指派。`allowedUsers` 以 Email 對應 Google 身分，Manager 不需改 Firestore；停用會清 claims、停用 Auth 帳號並撤銷 refresh token，且不能自助恢復。
 
 ---
 

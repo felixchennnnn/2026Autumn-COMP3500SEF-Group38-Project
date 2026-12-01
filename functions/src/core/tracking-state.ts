@@ -54,26 +54,34 @@ export function assertTrackingEventSemantics(
         });
       }
       break;
-    case 'DELIVERED':
-      if (current !== 'IN_TRANSIT' && current !== 'EXCEPTION') {
+    case 'AWAITING_PICKUP':
+      if (current !== 'IN_TRANSIT') {
         throw new DomainError('INVALID_STATE', {
-          message: '只有運送中或異常的派送單可以回報送達',
+          message: '只有運送中的派送單可以回報待取件',
+          currentStatus: current,
+        });
+      }
+      break;
+    case 'DELIVERED':
+      if (current !== 'IN_TRANSIT' && current !== 'AWAITING_PICKUP' && current !== 'EXCEPTION') {
+        throw new DomainError('INVALID_STATE', {
+          message: '只有運送中、待取件或異常的派送單可以回報簽收',
           currentStatus: current,
         });
       }
       break;
     case 'EXCEPTION':
-      if (current !== 'IN_TRANSIT') {
+      if (current !== 'IN_TRANSIT' && current !== 'AWAITING_PICKUP') {
         throw new DomainError('INVALID_STATE', {
-          message: '只有運送中的派送單可以回報異常',
+          message: '只有運送中或待取件的派送單可以回報異常',
           currentStatus: current,
         });
       }
       break;
     case 'RETURNED':
-      if (current !== 'EXCEPTION') {
+      if (current !== 'EXCEPTION' && current !== 'AWAITING_PICKUP') {
         throw new DomainError('INVALID_STATE', {
-          message: '只有異常的派送單可以回報退回',
+          message: '只有異常或待取件的派送單可以回報退回',
           currentStatus: current,
         });
       }

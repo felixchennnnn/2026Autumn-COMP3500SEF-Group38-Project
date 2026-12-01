@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { onCall } from 'firebase-functions/v2/https';
 import {
   addTrackingEventInput,
@@ -36,6 +37,11 @@ function requestId(request: Parameters<typeof requireRole>[0]): string | undefin
   return typeof value === 'string' ? value : undefined;
 }
 
+/** 6-digit pickup code shown to the customer when the parcel reaches the pickup point. */
+function generatePickupCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
 export const createDispatch = onCall({ region: 'asia-east1' }, async (request) => {
   const uid = requireRole(request, 'LOGISTICS_COORDINATOR');
   const parsed = createDispatchInput.safeParse(request.data);
@@ -57,7 +63,12 @@ export const createDispatch = onCall({ region: 'asia-east1' }, async (request) =
       const orderRef = db.doc(`orders/${input.orderNo}`);
       const orderSnap = await tx.get(orderRef);
       if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: input.orderNo });
-      const order = orderSnap.data() as { status: OrderStatus };
+      const order = orderSnap.data() as {
+        status: OrderStatus;
+        destination?: string | null;
+        companyId?: string | null;
+        companyName?: string | null;
+      };
       if (order.status !== 'PACKED') {
         throw new DomainError('INVALID_STATE', { currentStatus: order.status });
       }
@@ -139,6 +150,8 @@ export const createDispatch = onCall({ region: 'asia-east1' }, async (request) =
       tx.create(dispatchRef, {
         dispatchNo,
         orderNo: input.orderNo,
+        companyId: order.companyId ?? null,
+        companyName: order.companyName ?? null,
         status,
         carrierId: input.carrierId ?? null,
         carrierName,
@@ -147,6 +160,9 @@ export const createDispatch = onCall({ region: 'asia-east1' }, async (request) =
         pickupAt: input.pickupAt ? Timestamp.fromDate(new Date(input.pickupAt)) : null,
         trackingNo: input.trackingNo ?? null,
         handedOverAt: null,
+        pickupCode: generatePickupCode(),
+        pickupLocation: order.destination ?? null,
+        signedAt: null,
         version: 1,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
@@ -374,6 +390,11 @@ export const confirmHandover = onCall({ region: 'asia-east1' }, async (request) 
       tx.update(dispatchRef, {
         status: 'HANDED_OVER',
         handedOverAt: FieldValue.serverTimestamp(),
+        pickupCode: (dispatchSnap.get('pickupCode') as string | null) ?? generatePickupCode(),
+        pickupLocation:
+          (dispatchSnap.get('pickupLocation') as string | null) ??
+          (orderSnap.get('destination') as string | null) ??
+          null,
         version: FieldValue.increment(1),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -543,10 +564,17 @@ export const addTrackingEvent = onCall({ region: 'asia-east1' }, async (request)
         externalEventId: input.externalEventId ?? null,
         createdAt: FieldValue.serverTimestamp(),
       });
-      if (next !== current) {
+      const needsPickupCode =
+        input.status === 'AWAITING_PICKUP' && !dispatchSnap.get('pickupCode');
+      if (next !== current || needsPickupCode || input.status === 'DELIVERED') {
         tx.update(dispatchRef, {
-          status: next,
-          version: FieldValue.increment(1),
+          ...(next !== current
+            ? { status: next, version: FieldValue.increment(1) }
+            : {}),
+          ...(needsPickupCode ? { pickupCode: generatePickupCode() } : {}),
+          ...(input.status === 'DELIVERED'
+            ? { signedAt: FieldValue.serverTimestamp() }
+            : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }

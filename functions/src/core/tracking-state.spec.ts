@@ -46,6 +46,26 @@ describe('assertTrackingEventSemantics', () => {
     ).not.toThrow();
   });
 
+  it('accepts awaiting pickup only from in-transit', () => {
+    expect(() =>
+      assertTrackingEventSemantics('IN_TRANSIT', 'AWAITING_PICKUP', NOW, null, NOW),
+    ).not.toThrow();
+    expect(
+      code(() =>
+        assertTrackingEventSemantics('HANDED_OVER', 'AWAITING_PICKUP', NOW, null, NOW),
+      ),
+    ).toBe('INVALID_STATE');
+  });
+
+  it('accepts signed pickup from awaiting pickup', () => {
+    expect(() =>
+      assertTrackingEventSemantics('AWAITING_PICKUP', 'DELIVERED', NOW, null, NOW),
+    ).not.toThrow();
+    expect(() =>
+      assertTrackingEventSemantics('AWAITING_PICKUP', 'RETURNED', NOW, null, NOW),
+    ).not.toThrow();
+  });
+
   it('rejects any event after delivery', () => {
     expect(
       code(() => assertTrackingEventSemantics('DELIVERED', 'IN_TRANSIT', NOW, null, NOW)),

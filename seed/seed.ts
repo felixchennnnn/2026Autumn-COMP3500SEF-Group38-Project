@@ -45,15 +45,20 @@ function storageBucket() {
 }
 
 const DAY = '20261030';
+const CUSTOMER_EMAIL = 'customer@wms.local';
 const CREATED = Timestamp.fromDate(new Date('2026-10-30T01:00:00Z'));
 const PACKED_AT = Timestamp.fromDate(new Date('2026-10-30T03:00:00Z'));
 const HANDED_AT = Timestamp.fromDate(new Date('2026-10-30T05:00:00Z'));
 const IN_TRANSIT_AT = Timestamp.fromDate(new Date('2026-10-30T06:00:00Z'));
 const PICKUP_AT = Timestamp.fromDate(new Date('2026-10-30T04:00:00Z'));
+const OUT_FOR_DELIVERY_AT = Timestamp.fromDate(new Date('2026-10-30T07:00:00Z'));
+const AWAITING_PICKUP_AT = Timestamp.fromDate(new Date('2026-10-30T07:45:00Z'));
+const DELIVERED_AT = Timestamp.fromDate(new Date('2026-10-30T08:30:00Z'));
 
 const COLLECTIONS = [
   'users',
   'allowedUsers',
+  'companies',
   'orders',
   'orderCosts',
   'pickLists',
@@ -81,13 +86,60 @@ const COLLECTIONS = [
   'stockAdjustments',
 ];
 
-type SeedUser = { email: string; name: string; role: string };
+type SeedUser = {
+  email: string;
+  name: string;
+  role: string;
+  roles: string[];
+  companyId?: string;
+  companyName?: string;
+};
+
+const COMPANY_ID = 'MU_CLOTHING';
+const COMPANY_NAME = '都大衣服公司（MU Clothing）';
+const COMPANY_EMAIL = 'muclothing@wms.local';
 
 const USERS: SeedUser[] = [
-  { email: 'packer@wms.local', name: 'Demo Packer', role: 'PACKER' },
-  { email: 'coordinator@wms.local', name: 'Demo Coordinator', role: 'LOGISTICS_COORDINATOR' },
-  { email: 'manager@wms.local', name: 'Demo Manager', role: 'WAREHOUSE_MANAGER' },
-  { email: 'staff@wms.local', name: 'Demo Staff', role: 'WAREHOUSE_STAFF' },
+  { email: 'packer@wms.local', name: 'Demo Packer', role: 'PACKER', roles: ['PACKER'] },
+  {
+    email: 'coordinator@wms.local',
+    name: 'Demo Coordinator',
+    role: 'LOGISTICS_COORDINATOR',
+    roles: ['LOGISTICS_COORDINATOR'],
+  },
+  {
+    email: 'manager@wms.local',
+    name: 'Demo Manager',
+    role: 'WAREHOUSE_MANAGER',
+    roles: ['WAREHOUSE_MANAGER'],
+  },
+  {
+    email: 'staff@wms.local',
+    name: 'Demo Staff',
+    role: 'WAREHOUSE_STAFF',
+    roles: ['WAREHOUSE_STAFF'],
+  },
+  {
+    email: CUSTOMER_EMAIL,
+    name: 'Demo Customer',
+    role: 'CUSTOMER',
+    roles: ['CUSTOMER'],
+  },
+  {
+    email: COMPANY_EMAIL,
+    name: COMPANY_NAME,
+    role: 'COMPANY_ADMIN',
+    roles: ['COMPANY_ADMIN'],
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
+  },
+  {
+    // One account, several roles: switch from the header after login.
+    email: 'multi@wms.local',
+    name: 'Demo Multi-Role',
+    role: 'WAREHOUSE_MANAGER',
+    roles: ['WAREHOUSE_MANAGER', 'LOGISTICS_COORDINATOR', 'WAREHOUSE_STAFF'],
+  },
 ];
 
 async function clearCollections() {
@@ -112,11 +164,21 @@ async function seedUsersAndRoles() {
       });
       uid = created.uid;
     }
-    await auth.setCustomUserClaims(uid, { role: seed.role });
+    await auth.setCustomUserClaims(uid, {
+      role: seed.role,
+      roles: seed.roles,
+      ...(seed.companyId
+        ? { companyId: seed.companyId, companyName: seed.companyName }
+        : {}),
+    });
     await db.doc(`users/${uid}`).set({
       email: seed.email,
       name: seed.name,
       role: seed.role,
+      roles: seed.roles,
+      ...(seed.companyId
+        ? { companyId: seed.companyId, companyName: seed.companyName }
+        : {}),
       active: true,
       createdAt: CREATED,
       updatedAt: CREATED,
@@ -125,15 +187,28 @@ async function seedUsersAndRoles() {
       email: seed.email,
       name: seed.name,
       role: seed.role,
+      roles: seed.roles,
+      ...(seed.companyId
+        ? { companyId: seed.companyId, companyName: seed.companyName }
+        : {}),
       active: true,
       createdAt: CREATED,
     });
-    byRole[seed.role] = uid;
+    byRole[seed.role] ??= uid;
   }
   return byRole;
 }
 
 async function seedMasterData(packerUid: string, staffUid: string) {
+  await db.doc(`companies/${COMPANY_ID}`).set({
+    companyId: COMPANY_ID,
+    name: COMPANY_NAME,
+    contactEmail: COMPANY_EMAIL,
+    active: true,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  });
+
   for (const sku of [
     { skuId: 'SKU-001', name: 'Item One', barcode: 'BC-SKU-001', weightKg: 1.2 },
     { skuId: 'SKU-002', name: 'Item Two', barcode: 'BC-SKU-002', weightKg: 2.4 },
@@ -209,27 +284,17 @@ async function seedMasterData(packerUid: string, staffUid: string) {
     active: false,
   });
 
-  await db.doc('inventory/SKU-001').set({
-    skuId: 'SKU-001',
-    onHand: 100,
-    reserved: 20,
-    available: 80,
-    updatedAt: CREATED,
-  });
-  await db.doc('inventory/SKU-002').set({
-    skuId: 'SKU-002',
-    onHand: 50,
-    reserved: 12,
-    available: 38,
-    updatedAt: CREATED,
-  });
-  await db.doc('inventory/SKU-003').set({
-    skuId: 'SKU-003',
-    onHand: 30,
-    reserved: 0,
-    available: 30,
-    updatedAt: CREATED,
-  });
+  for (const inventory of [
+    { skuId: 'SKU-001', onHand: 100, reserved: 20, available: 80 },
+    { skuId: 'SKU-002', onHand: 50, reserved: 12, available: 38 },
+    { skuId: 'SKU-003', onHand: 30, reserved: 0, available: 30 },
+  ]) {
+    await db.doc(`inventory/${COMPANY_ID}__${inventory.skuId}`).set({
+      companyId: COMPANY_ID,
+      ...inventory,
+      updatedAt: CREATED,
+    });
+  }
 
   for (const location of [
     { skuId: 'SKU-001', locationCode: 'LOC-A1', qty: 60 },
@@ -238,7 +303,10 @@ async function seedMasterData(packerUid: string, staffUid: string) {
     { skuId: 'SKU-002', locationCode: 'LOC-B2', qty: 20 },
     { skuId: 'SKU-003', locationCode: 'LOC-C1', qty: 30 },
   ]) {
-    await db.doc(`inventoryLocations/${location.skuId}__${location.locationCode}`).set({
+    await db.doc(
+      `inventoryLocations/${COMPANY_ID}__${location.skuId}__${location.locationCode}`,
+    ).set({
+      companyId: COMPANY_ID,
       skuId: location.skuId,
       locationCode: location.locationCode,
       qty: location.qty,
@@ -258,6 +326,7 @@ async function seedMasterData(packerUid: string, staffUid: string) {
   ]) {
     await db.doc(`reservations/${orderNo}`).set({
       orderNo,
+      companyId: COMPANY_ID,
       status: 'ACTIVE',
       items: reservationItems,
       updatedAt: CREATED,
@@ -265,6 +334,7 @@ async function seedMasterData(packerUid: string, staffUid: string) {
   }
   await db.doc(`reservations/ORD-${DAY}-0005`).set({
     orderNo: `ORD-${DAY}-0005`,
+    companyId: COMPANY_ID,
     status: 'CONSUMED',
     items: reservationItems,
     updatedAt: CREATED,
@@ -274,6 +344,8 @@ async function seedMasterData(packerUid: string, staffUid: string) {
   // Demo data for E's inbound / cycle-count screens.
   await db.doc(`inboundReceipts/INB-${DAY}-0001`).set({
     receiptNo: `INB-${DAY}-0001`,
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     skuId: 'SKU-003',
     qty: 10,
     putAwayQty: 10,
@@ -286,6 +358,8 @@ async function seedMasterData(packerUid: string, staffUid: string) {
   });
   await db.doc(`cycleCounts/CC-${DAY}-0001`).set({
     countId: `CC-${DAY}-0001`,
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     skuId: 'SKU-003',
     locationCode: 'LOC-C1',
     systemQty: 30,
@@ -304,6 +378,8 @@ async function seedMasterData(packerUid: string, staffUid: string) {
     orderNo: `ORD-${DAY}-0001`,
     assigneeId: packerUid,
     assigneeName: 'Demo Packer',
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     status: 'ASSIGNED',
     version: 1,
     createdAt: CREATED,
@@ -344,11 +420,15 @@ async function seedOrder(
   customerName: string,
   items: ItemSeed[],
   hasShortage = false,
+  customerEmail?: string,
 ) {
   await db.doc(`orders/${orderNo}`).set({
     orderNo,
     status,
     customerName,
+    ...(customerEmail ? { customerEmail } : {}),
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     destination: 'Taipei Hub',
     warehouseId: 'WH-01',
     hasShortage,
@@ -382,6 +462,8 @@ async function seedPackage(
   await db.doc(`packages/${packageNo}`).set({
     packageNo,
     orderNo,
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     status,
     note: null,
     weightKg: 2.4,
@@ -454,11 +536,16 @@ async function seedDispatch(
     plateNo?: string;
     trackingNo?: string;
     handedOverAt?: Timestamp | null;
+    pickupCode?: string;
+    pickupLocation?: string;
+    signedAt?: Timestamp | null;
   } = {},
 ) {
   await db.doc(`dispatchOrders/${dispatchNo}`).set({
     dispatchNo,
     orderNo,
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     status,
     carrierId: options.carrierId ?? null,
     carrierName: options.carrierName ?? null,
@@ -467,6 +554,9 @@ async function seedDispatch(
     pickupAt: options.carrierId ? PICKUP_AT : null,
     trackingNo: options.trackingNo ?? null,
     handedOverAt: options.handedOverAt ?? null,
+    pickupCode: options.pickupCode ?? null,
+    pickupLocation: options.pickupLocation ?? null,
+    signedAt: options.signedAt ?? null,
     version: options.carrierId ? 2 : 1,
     createdAt: CREATED,
     updatedAt: CREATED,
@@ -519,10 +609,17 @@ async function main() {
     { ...baseItems[1]!, pickedQty: 3 },
   ]);
 
-  await seedOrder(`ORD-${DAY}-0003`, 'PACKED', 'Customer C', [
-    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
-    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
-  ]);
+  await seedOrder(
+    `ORD-${DAY}-0003`,
+    'PACKED',
+    'Customer C',
+    [
+      { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+      { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+    ],
+    false,
+    CUSTOMER_EMAIL,
+  );
   await seedPackage(
     `PKG-${DAY}-0001`,
     `ORD-${DAY}-0003`,
@@ -543,10 +640,17 @@ async function main() {
     'Customer C',
   );
 
-  await seedOrder(`ORD-${DAY}-0004`, 'READY_TO_DISPATCH', 'Customer D', [
-    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
-    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
-  ]);
+  await seedOrder(
+    `ORD-${DAY}-0004`,
+    'READY_TO_DISPATCH',
+    'Customer D',
+    [
+      { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+      { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+    ],
+    false,
+    CUSTOMER_EMAIL,
+  );
   await seedPackage(
     `PKG-${DAY}-0003`,
     `ORD-${DAY}-0004`,
@@ -584,6 +688,8 @@ async function main() {
     orderNo: `ORD-${DAY}-0006`,
     assigneeId: packerUid,
     assigneeName: 'Demo Packer',
+    companyId: COMPANY_ID,
+    companyName: COMPANY_NAME,
     status: 'ASSIGNED',
     version: 1,
     createdAt: CREATED,
@@ -601,10 +707,17 @@ async function main() {
     shortageNote: null,
   });
 
-  await seedOrder(`ORD-${DAY}-0005`, 'DISPATCHED', 'Customer E', [
-    { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
-    { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
-  ]);
+  await seedOrder(
+    `ORD-${DAY}-0005`,
+    'DISPATCHED',
+    'Customer E',
+    [
+      { ...baseItems[0]!, pickedQty: 5, packagedQty: 5, packedQty: 5 },
+      { ...baseItems[1]!, pickedQty: 3, packagedQty: 3, packedQty: 3 },
+    ],
+    false,
+    CUSTOMER_EMAIL,
+  );
   await seedPackage(
     `PKG-${DAY}-0005`,
     `ORD-${DAY}-0005`,
@@ -626,6 +739,8 @@ async function main() {
     plateNo: 'ABC-5678',
     trackingNo: 'TRK-0002',
     handedOverAt: HANDED_AT,
+    pickupCode: '618074',
+    pickupLocation: 'Taipei Hub',
   });
   await db.doc(`cargoHandovers/DSP-${DAY}-0002`).set({
     dispatchNo: `DSP-${DAY}-0002`,
@@ -650,25 +765,199 @@ async function main() {
     externalEventId: null,
     createdAt: IN_TRANSIT_AT,
   });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0002/trackingEvents/SEED_2`).set({
+    status: 'OUT_FOR_DELIVERY',
+    location: 'Taipei City',
+    lat: 25.0478,
+    lng: 121.5319,
+    description: 'Seed out-for-delivery event',
+    occurredAt: OUT_FOR_DELIVERY_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: OUT_FOR_DELIVERY_AT,
+  });
+
+  // --- Customer portal demo: awaiting pickup (with pickup code) ---
+  await seedOrder(
+    `ORD-${DAY}-0007`,
+    'DISPATCHED',
+    'Customer G',
+    [
+      { skuId: 'SKU-001', skuCode: 'SKU-001', name: 'Item One', requiredQty: 2, pickedQty: 2, packagedQty: 2, packedQty: 2 },
+      { skuId: 'SKU-003', skuCode: 'SKU-003', name: 'Item Three', requiredQty: 1, pickedQty: 1, packagedQty: 1, packedQty: 1 },
+    ],
+    false,
+    CUSTOMER_EMAIL,
+  );
+  await seedPackage(
+    `PKG-${DAY}-0006`,
+    `ORD-${DAY}-0007`,
+    'LABELED',
+    [
+      { skuId: 'SKU-001', qty: 2 },
+      { skuId: 'SKU-003', qty: 1 },
+    ],
+    true,
+    'Customer G',
+    `DSP-${DAY}-0003`,
+  );
+  await seedDispatch(`DSP-${DAY}-0003`, `ORD-${DAY}-0007`, 'AWAITING_PICKUP', [
+    `PKG-${DAY}-0006`,
+  ], {
+    carrierId: 'CAR-02',
+    carrierName: 'Carrier B',
+    fleetId: 'FLT-03',
+    plateNo: 'XYZ-9999',
+    trackingNo: 'TRK-0003',
+    handedOverAt: HANDED_AT,
+    pickupCode: '482913',
+    pickupLocation: '台北車站智能櫃 A-12',
+  });
+  await db.doc(`cargoHandovers/DSP-${DAY}-0003`).set({
+    dispatchNo: `DSP-${DAY}-0003`,
+    orderNo: `ORD-${DAY}-0007`,
+    confirmedBy: uids.LOGISTICS_COORDINATOR,
+    receiverName: 'Receiver G',
+    handoverAt: HANDED_AT,
+    note: null,
+    hasDiscrepancy: false,
+    discrepancyNote: null,
+    signaturePath: null,
+    createdAt: HANDED_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0003/trackingEvents/SEED_1`).set({
+    status: 'IN_TRANSIT',
+    location: 'Taipei Hub',
+    lat: 25.033,
+    lng: 121.5654,
+    description: 'Seed in-transit event',
+    occurredAt: IN_TRANSIT_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: IN_TRANSIT_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0003/trackingEvents/SEED_2`).set({
+    status: 'OUT_FOR_DELIVERY',
+    location: 'Taipei Station',
+    lat: 25.0478,
+    lng: 121.517,
+    description: 'Seed out-for-delivery event',
+    occurredAt: OUT_FOR_DELIVERY_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: OUT_FOR_DELIVERY_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0003/trackingEvents/SEED_3`).set({
+    status: 'AWAITING_PICKUP',
+    location: '台北車站智能櫃 A-12',
+    lat: 25.0478,
+    lng: 121.517,
+    description: '包裹已送達智能櫃，請憑取件碼取件',
+    occurredAt: AWAITING_PICKUP_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: AWAITING_PICKUP_AT,
+  });
+
+  // --- Customer portal demo: signed for ---
+  await seedOrder(
+    `ORD-${DAY}-0008`,
+    'DELIVERED',
+    'Customer H',
+    [
+      { skuId: 'SKU-002', skuCode: 'SKU-002', name: 'Item Two', requiredQty: 4, pickedQty: 4, packagedQty: 4, packedQty: 4 },
+    ],
+    false,
+    CUSTOMER_EMAIL,
+  );
+  await seedPackage(
+    `PKG-${DAY}-0007`,
+    `ORD-${DAY}-0008`,
+    'LABELED',
+    [{ skuId: 'SKU-002', qty: 4 }],
+    true,
+    'Customer H',
+    `DSP-${DAY}-0004`,
+  );
+  await seedDispatch(`DSP-${DAY}-0004`, `ORD-${DAY}-0008`, 'DELIVERED', [
+    `PKG-${DAY}-0007`,
+  ], {
+    carrierId: 'CAR-01',
+    carrierName: 'Carrier A',
+    fleetId: 'FLT-01',
+    plateNo: 'ABC-1234',
+    trackingNo: 'TRK-0004',
+    handedOverAt: HANDED_AT,
+    pickupCode: '731205',
+    signedAt: DELIVERED_AT,
+  });
+  await db.doc(`cargoHandovers/DSP-${DAY}-0004`).set({
+    dispatchNo: `DSP-${DAY}-0004`,
+    orderNo: `ORD-${DAY}-0008`,
+    confirmedBy: uids.LOGISTICS_COORDINATOR,
+    receiverName: 'Receiver H',
+    handoverAt: HANDED_AT,
+    note: null,
+    hasDiscrepancy: false,
+    discrepancyNote: null,
+    signaturePath: null,
+    createdAt: HANDED_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0004/trackingEvents/SEED_1`).set({
+    status: 'IN_TRANSIT',
+    location: 'Taipei Hub',
+    lat: 25.033,
+    lng: 121.5654,
+    description: 'Seed in-transit event',
+    occurredAt: IN_TRANSIT_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: IN_TRANSIT_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0004/trackingEvents/SEED_2`).set({
+    status: 'OUT_FOR_DELIVERY',
+    location: 'Customer H address',
+    lat: 25.033,
+    lng: 121.5654,
+    description: 'Seed out-for-delivery event',
+    occurredAt: OUT_FOR_DELIVERY_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: OUT_FOR_DELIVERY_AT,
+  });
+  await db.doc(`dispatchOrders/DSP-${DAY}-0004/trackingEvents/SEED_3`).set({
+    status: 'DELIVERED',
+    location: 'Customer H address',
+    lat: 25.033,
+    lng: 121.5654,
+    description: '收件人已簽收',
+    occurredAt: DELIVERED_AT,
+    source: 'SEED',
+    externalEventId: null,
+    createdAt: DELIVERED_AT,
+  });
 
   await db.doc(`counters/package-${DAY}`).set({
-    value: 5,
+    value: 7,
     updatedAt: CREATED,
   });
   await db.doc(`counters/dispatch-${DAY}`).set({
-    value: 2,
+    value: 4,
     updatedAt: CREATED,
   });
 
   console.log('Seed complete:');
   console.log(JSON.stringify({
-    users: USERS.map((user) => `${user.email} / Dev@12345 (${user.role})`),
-    orders: 6,
+    users: USERS.map(
+      (user) => `${user.email} / Dev@12345 (${user.roles.join(' + ')})`,
+    ),
+    orders: 8,
     pickLists: 2,
     skus: 3,
     locations: 7,
-    packages: 5,
-    dispatches: 2,
+    packages: 7,
+    dispatches: 4,
+    customerDemo: `${CUSTOMER_EMAIL} sees 5 parcels, including AWAITING_PICKUP code 482913`,
     note: 'Start emulators first; then run npm run seed.',
   }, null, 2));
 }

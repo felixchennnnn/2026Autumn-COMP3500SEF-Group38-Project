@@ -187,13 +187,15 @@ export type Role =
 2. React 呼叫 `signInWithPopup(auth, new GoogleAuthProvider())`。
 3. 登入成功後，呼叫 callable `syncMyRole`：
    - 用 `request.auth.token.email` 查 `allowedUsers/{email}`。
-   - 若不存在或 `active != true` → `permission-denied`（不是所有 Google 帳號都能進系統）。
-   - 用 Admin SDK `setCustomUserClaims(uid, { role })`。
+   - 若不存在且 `email_verified == true`：自助建立 `CUSTOMER`（`selfProvisioned: true`），寫 audit log。
+   - 若存在但 `active != true` → `permission-denied / EMAIL_NOT_ALLOWED`；停用帳號不會自助重建。
+   - 公司／員工角色只能由 Manager 經 `upsertAllowedUser` 指派，不會自助取得。
+   - 用 Admin SDK `setCustomUserClaims(uid, { role, roles })`。
    - upsert `users/{uid}`（`email`、`name`、`role`、`active`）。
 4. 前端 `getIdToken(true)` 強制刷新 token，讀 `token.role`。
 5. 依角色導向：Packer → `/packer/pick-lists`；Coordinator → `/coordinator/orders`；Manager → `/manager/overview`。
 
-> **Emulator 限制**：Auth emulator 對 Google popup 支援有限。本機用 email／password 測試帳號或 custom token；部署後再驗真正的 Google 登入。  
+> **Emulator**：Auth emulator 支援模擬 Google popup（Add new account 後輸入 seed Email）；本機也可用 email／password。正式環境需在 Console 啟用 Google provider，見 [`docs/12`](./12-google-login.md)。  
 > **不要**讓 client 自己寫 `users/{uid}` 的 `role`；role 只能由 Admin SDK／callable 設定。
 
 ### 2.3 `allowedUsers/{email}`
@@ -202,12 +204,15 @@ export type Role =
 | --- | --- | --- |
 | `email` | string | doc ID 也是 email |
 | `name` | string | 顯示名稱 |
-| `role` | Role | 指派角色 |
-| `active` | boolean | 停用即拒絕登入 |
+| `role` | Role | 指派角色（legacy 預設角色） |
+| `roles` | Role[] | 可切換的角色；自助開通為 `["CUSTOMER"]` |
+| `active` | boolean | 停用即拒絕登入；停用後不能自助重建 |
+| `selfProvisioned` | boolean | 客戶第一次 Google 登入自動建立時為 `true` |
+| `companyId` / `companyName` | string | 公司角色必填 |
 | `createdAt` | Timestamp | |
 
-- 由 seed／Manager 建立；client 不可讀寫。
-- Demo 時把四個測試 Google 帳號寫進此 collection。
+- 由 seed、Manager（`upsertAllowedUser`）或客戶自助開通（`syncMyRole`）建立；client 不可讀寫。
+- 公司／員工帳號只由 Manager 建立；自助開通永遠是 `CUSTOMER`。
 
 ### 2.4 Security rules 的 role
 
@@ -1681,7 +1686,7 @@ jobs:
 | 14 | 成本／個資 | 不在 F 文件放成本；Packer response 不含 driver phone／customer 聯絡 |
 | 15 | Create Dispatch 的「delivery details」具體欄位未定 | MVP 先支援 `carrierId`／`fleetId`／`pickupAt`；若要地址再加 `deliveryAddress`，並用 rules 限制讀取 |
 | 16 | SRS 2.3.1 要求 RESTful APIs 與外部系統同步 | MVP 用 callable；若評分硬性要求 REST，加一層 `onRequest` HTTPS wrapper（`/api/v1/...`），不要改核心交易 |
-| 17 | Firebase Auth emulator 不支援真正 Google popup | 本機用 email/password 測試帳號；dev／prod 用 Google 測試帳號驗證 |
+| 17 | Auth emulator 提供的是模擬 Google（非真實 OAuth） | 本機用模擬帳號驗流程；dev／prod 先在 Console 啟用 Google provider 再驗真實帳號 |
 
 ---
 

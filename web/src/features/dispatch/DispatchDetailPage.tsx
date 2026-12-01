@@ -43,6 +43,7 @@ import { formatDateTime, newIdempotencyKey, toDate } from '../../lib/format';
 interface DispatchInfo {
   dispatchNo: string;
   orderNo: string;
+  companyName?: string;
   status: DispatchStatus;
   carrierId?: string;
   carrierName?: string;
@@ -51,6 +52,9 @@ interface DispatchInfo {
   pickupAt?: unknown;
   trackingNo?: string;
   handedOverAt?: unknown;
+  pickupCode?: string;
+  pickupLocation?: string;
+  signedAt?: unknown;
   version: number;
 }
 
@@ -119,6 +123,7 @@ async function fetchDispatch(dispatchNo: string): Promise<DispatchInfo> {
   return {
     dispatchNo: snap.id,
     orderNo: String(snap.get('orderNo') ?? ''),
+    companyName: (snap.get('companyName') as string | null) ?? undefined,
     status: snap.get('status') as DispatchStatus,
     carrierId: (snap.get('carrierId') as string | null) ?? undefined,
     carrierName: (snap.get('carrierName') as string | null) ?? undefined,
@@ -127,6 +132,9 @@ async function fetchDispatch(dispatchNo: string): Promise<DispatchInfo> {
     pickupAt: snap.get('pickupAt'),
     trackingNo: (snap.get('trackingNo') as string | null) ?? undefined,
     handedOverAt: snap.get('handedOverAt'),
+    pickupCode: (snap.get('pickupCode') as string | null) ?? undefined,
+    pickupLocation: (snap.get('pickupLocation') as string | null) ?? undefined,
+    signedAt: snap.get('signedAt'),
     version: Number(snap.get('version') ?? 1),
   };
 }
@@ -660,6 +668,9 @@ export function DispatchDetailPage() {
           <Descriptions column={2} size="small">
             <Descriptions.Item label={t('dispatch.col.dispatchNo')}>{info.dispatchNo}</Descriptions.Item>
             <Descriptions.Item label={t('dispatch.col.orderNo')}>{info.orderNo}</Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.detail.company')}>
+              {info.companyName ?? t('common.dash')}
+            </Descriptions.Item>
             <Descriptions.Item label={t('common.status')}>
               <Tag>{statusLabel(language, info.status)}</Tag>
             </Descriptions.Item>
@@ -678,6 +689,15 @@ export function DispatchDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t('dispatch.detail.handedOverAt')}>
               {formatDateTime(info.handedOverAt, language)}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.detail.pickupCode')}>
+              {info.pickupCode ?? t('common.dash')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.detail.pickupLocation')}>
+              {info.pickupLocation ?? t('common.dash')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('dispatch.detail.signedAt')} span={2}>
+              {formatDateTime(info.signedAt, language)}
             </Descriptions.Item>
           </Descriptions>
         </Card>
@@ -811,7 +831,14 @@ export function DispatchDetailPage() {
       {isManager &&
         info &&
         remainingRows.length > 0 &&
-        ['HANDED_OVER', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION', 'RETURNED'].includes(
+        [
+          'HANDED_OVER',
+          'IN_TRANSIT',
+          'AWAITING_PICKUP',
+          'DELIVERED',
+          'EXCEPTION',
+          'RETURNED',
+        ].includes(
           info.status,
         ) && (
           <Card title={t('dispatch.return.title')}>

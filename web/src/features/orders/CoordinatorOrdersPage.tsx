@@ -11,6 +11,7 @@ import { statusLabel } from '../../i18n/statusLabels';
 interface OrderRow {
   orderNo: string;
   customerName: string;
+  companyName?: string;
   status: OrderStatus;
   hasShortage: boolean;
 }
@@ -22,6 +23,7 @@ async function fetchPackedOrders(): Promise<OrderRow[]> {
   return snap.docs.map((doc) => ({
     orderNo: doc.id,
     customerName: String(doc.get('customerName') ?? ''),
+    companyName: (doc.get('companyName') as string | null) ?? undefined,
     status: doc.get('status') as OrderStatus,
     hasShortage: Boolean(doc.get('hasShortage')),
   }));
@@ -34,6 +36,11 @@ export function CoordinatorOrdersPage() {
 
   const columns: ColumnsType<OrderRow> = [
     { title: t('orders.col.orderNo'), dataIndex: 'orderNo' },
+    {
+      title: t('orders.col.company'),
+      dataIndex: 'companyName',
+      render: (value?: string) => value ?? t('common.dash'),
+    },
     { title: t('orders.col.customer'), dataIndex: 'customerName' },
     {
       title: t('orders.col.status'),

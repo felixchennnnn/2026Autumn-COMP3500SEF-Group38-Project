@@ -207,7 +207,9 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 
 | Callable | 用途 |
 | --- | --- |
-| `syncMyRole` | Google 登入後設定 role claim |
+| `syncMyRole` | Google 登入後依 `allowedUsers` 設定 role claim；無記錄且 Email 已驗證時自助建立 CUSTOMER |
+| `listAllowedUsers` | Manager：列出可登入的 Email／角色（`/manager/allowed-users`） |
+| `upsertAllowedUser` | Manager：新增／停用允許登入的 Google 或 Email 帳號、指派多角色、同步 claims |
 | `startPickList` | 開始揀貨 |
 | `completePickList` | 完成揀貨（短揀） |
 | `savePickListDraft` | 儲存／恢復 Packer 揀貨草稿 |
@@ -402,7 +404,7 @@ firebase deploy --project dev --only firestore:indexes
 - Client 只讀；寫入只透過 callable（Admin SDK）
 - `orderCosts` 只有 Manager 可讀；Packer 不可見成本
 - Data Inspector 只有 Manager
-- `allowedUsers/{email}` 控制誰可以登入
+- `allowedUsers/{email}` 控制誰可以登入；公司／員工由 Manager 的 `/manager/allowed-users` 頁與 `listAllowedUsers`／`upsertAllowedUser` callable 管理（停用會清除 custom claims、停用 Auth 帳號、撤銷 refresh token）；客戶第一次以已驗證 Google 登入時由 `syncMyRole` 自助建立 CUSTOMER（`selfProvisioned: true`）
 - 真環境：
   - 設 budget alert
   - 定期 Firestore export（G 的 checklist）

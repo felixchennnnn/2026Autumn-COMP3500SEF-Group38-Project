@@ -74,16 +74,15 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 
 ### 2.3 Authentication
 
-- [x] Sign-in method → **Google** → Enable（已啟用，Auth 回傳 google authUri）
+- [ ] Sign-in method → **Google** → Enable（**2026-11-20 實測尚未啟用**：`createAuthUri` 回 `OPERATION_NOT_ALLOWED`；請到 Console 啟用，步驟見 [`docs/12`](./12-google-login.md)）
 - [x] Sign-in method → **Email/Password** → Enable（已可用 `@wms.local` demo 帳號登入）
 - [ ] 設 project support email
 - [ ] OAuth consent screen：External／Testing；加入測試 Google 帳號為 test users
 - [ ] Authorized domains：`localhost`、`wms-phase1-prod.web.app`、`wms-phase1-prod.firebaseapp.com`
-- [ ] 記下測試帳號的 email；寫入 `allowedUsers`（seed 用 `@wms.local`；真實 Google 登入請改成真實 email）
+- [ ] 公司／員工測試 Google Email 寫入 `allowedUsers`：用 Manager 登入 → **使用者開通**（`/manager/allowed-users`）新增（seed 的 `@wms.local` 已存在）；客戶可直接用已驗證 Google 帳號登入自助開通
 - [ ] 在 `web/.env` 設 `VITE_ENABLE_EMAIL_LOGIN=true`（Hosting build 時才會顯示 Email 表單）
 
-> Emulator 對 Google popup 支援有限；本機用 `npm run seed` 建立的 `@wms.local` email/password 帳號。  
-> Dev／Prod 才用真正的 Google 登入。
+> **Emulator 支援模擬 Google 登入**：按「使用 Google 登入」→ Add new account → 輸入 seed Email（如 `manager@wms.local`）。Packer 的舊揀貨單綁 seed UID，示範 Packer 請用 email／password。詳見 [`docs/12`](./12-google-login.md)。
 
 ### 2.4 Storage
 
@@ -206,12 +205,12 @@ firebase deploy --project dev
 
 - [x] Hosting 已部署：<https://wms-phase1-prod.web.app>（HTTP 200）
 - [x] Firestore rules／indexes 已部署
-- [x] Functions（27 支）與 Storage rules 已部署
+- [x] Functions（39 支，2026-11-20 含 `listAllowedUsers`／`upsertAllowedUser`）與 Storage rules 已部署
 - [x] `seed:real` 已用 service account 完成（6 訂單、2 揀貨單、3 SKU、7 庫位、label PDF）
 - [x] Email/Password 登入成功（`packer@wms.local`）
 - [x] `allowedUsers` 有該 email，`syncMyRole` 回 role
 - [x] Packer 看到自己的 pick list（`PL-20261030-0001`）
-- [ ] Google 登入成功（test user；需把自己的 Gmail 加入 `allowedUsers`）
+- [ ] Google 登入成功（先在 Console 啟用 provider；再用 Manager →「使用者開通」加入自己的 Gmail，見 [`docs/12`](./12-google-login.md)）
 - [ ] Packer 看不到別人的 pick list（403）
 - [ ] Coordinator 看到 PACKED 訂單
 - [x] Packer 產生標籤後可下載 `labels/{packageNo}.pdf`（已驗證 4,367 bytes、`%PDF-`）

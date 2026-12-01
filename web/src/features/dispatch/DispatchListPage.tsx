@@ -38,6 +38,7 @@ const PAGE_SIZE = 20;
 interface DispatchRow {
   dispatchNo: string;
   orderNo: string;
+  companyName?: string;
   status: DispatchStatus;
   carrierName?: string;
   plateNo?: string;
@@ -87,6 +88,7 @@ async function fetchDispatches(
   const rows = snap.docs.map((doc) => ({
     dispatchNo: doc.id,
     orderNo: String(doc.get('orderNo') ?? ''),
+    companyName: (doc.get('companyName') as string | null) ?? undefined,
     status: doc.get('status') as DispatchStatus,
     carrierName: (doc.get('carrierName') as string | null) ?? undefined,
     plateNo: (doc.get('plateNo') as string | null) ?? undefined,
@@ -153,6 +155,12 @@ export function DispatchListPage() {
   const columns: ColumnsType<DispatchRow> = [
     { title: t('dispatch.col.dispatchNo'), dataIndex: 'dispatchNo', key: 'dispatchNo' },
     { title: t('dispatch.col.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
+    {
+      title: t('dispatch.col.company'),
+      dataIndex: 'companyName',
+      key: 'companyName',
+      render: (value?: string) => value ?? t('common.dash'),
+    },
     {
       title: t('dispatch.col.status'),
       dataIndex: 'status',

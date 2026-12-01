@@ -1,4 +1,25 @@
-export { syncMyRole } from './modules/auth/sync-role.functions';
+export { syncMyRole, selectMyRole } from './modules/auth/sync-role.functions';
+export {
+  listAllowedUsers,
+  upsertAllowedUser,
+} from './modules/auth/allowed-users.functions';
+
+export { listMyShipments } from './modules/customer/customer.functions';
+
+export {
+  createCompanyOrder,
+  listCompanyOrders,
+  listCompanyCatalog,
+  cancelCompanyOrder,
+} from './modules/company/company-orders.functions';
+
+export { listCompanyInventory } from './modules/company/company-inventory.functions';
+
+export {
+  listCompanyUsers,
+  createCompanyUser,
+  setCompanyUserActive,
+} from './modules/company/company-users.functions';
 
 export {
   startPickList,

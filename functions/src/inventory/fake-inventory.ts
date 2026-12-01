@@ -51,6 +51,7 @@ export class FakeInventoryPort implements InventoryPort {
       _brand: 'ConsumePlan',
       dispatchNo: input.dispatchNo,
       orderNo: input.orderNo,
+      companyId: 'TEST_COMPANY',
       items,
       releases: [],
     };

@@ -33,7 +33,11 @@ export const createPackage = onCall({ region: 'asia-east1' }, async (request) =>
       const orderRef = db.doc(`orders/${input.orderNo}`);
       const orderSnap = await tx.get(orderRef);
       if (!orderSnap.exists) throw new DomainError('NOT_FOUND', { orderNo: input.orderNo });
-      const order = orderSnap.data() as { status: OrderStatus };
+      const order = orderSnap.data() as {
+        status: OrderStatus;
+        companyId?: string | null;
+        companyName?: string | null;
+      };
       if (order.status !== 'PICKED') {
         throw new DomainError('INVALID_STATE', { currentStatus: order.status });
       }
@@ -49,6 +53,8 @@ export const createPackage = onCall({ region: 'asia-east1' }, async (request) =>
       tx.create(packageRef, {
         packageNo,
         orderNo: input.orderNo,
+        companyId: order.companyId ?? null,
+        companyName: order.companyName ?? null,
         status: 'OPEN' as PackageStatus,
         note: input.note ?? null,
         version: 1,

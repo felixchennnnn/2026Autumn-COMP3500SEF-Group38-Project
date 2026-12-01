@@ -9,6 +9,16 @@ service cloud.firestore {
     function isPacker() { return role() == 'PACKER'; }
     function isCoordinator() { return role() == 'LOGISTICS_COORDINATOR'; }
     function isFulfillment() { return isPacker() || isCoordinator() || isManager(); }
+    function isInternal() { return isManager() || isStaff() || isPacker() || isCoordinator(); }
+    function isCompanyAdmin() { return role() == 'COMPANY_ADMIN'; }
+    function isCompanyStaff() { return role() == 'COMPANY_STAFF'; }
+    function isCompanyUser() { return isCompanyAdmin() || isCompanyStaff(); }
+
+    match /companies/{companyId} {
+      allow read: if isInternal()
+        || (isCompanyUser() && request.auth.token.companyId == companyId);
+      allow write: if false;
+    }
 
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isManager());
@@ -136,14 +146,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Master data — reads for all signed-in staff, writes via callables only.
+    // Master data — reads for internal warehouse roles, writes via callables only.
+    // Customers and company-portal users read via callables, not directly.
     match /skus/{skuId} {
-      allow read: if signedIn();
+      allow read: if isInternal();
       allow write: if false;
     }
 
     match /locations/{locationCode} {
-      allow read: if signedIn();
+      allow read: if isInternal();
       allow write: if false;
     }
 

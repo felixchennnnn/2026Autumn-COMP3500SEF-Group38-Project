@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROLES } from './roles';
 import {
   SHORTAGE_REASONS,
   STOCK_ADJUSTMENT_REASONS,
@@ -7,6 +8,98 @@ import {
 
 const nonEmpty = z.string().min(1).max(200);
 const idempotencyKey = z.string().min(8).max(128);
+
+/** Multi-role account: switch the active role attached to the ID token. */
+export const selectRoleInput = z.object({
+  role: z.enum(ROLES),
+});
+export type SelectRoleInput = z.infer<typeof selectRoleInput>;
+
+/**
+ * Manager user provisioning: allow a Google / email account to sign in and
+ * assign one or more roles. The email is the allowedUsers document id, so it
+ * must match the Google account exactly (case-insensitive).
+ */
+export const upsertAllowedUserInput = z
+  .object({
+    email: z.string().trim().email().max(200),
+    name: nonEmpty,
+    roles: z.array(z.enum(ROLES)).min(1).max(ROLES.length),
+    active: z.boolean(),
+    companyId: z.string().trim().max(100).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (new Set(value.roles).size !== value.roles.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'roles 不可重複',
+        path: ['roles'],
+      });
+    }
+    const needsCompany = value.roles.some(
+      (role) => role === 'COMPANY_ADMIN' || role === 'COMPANY_STAFF',
+    );
+    if (needsCompany && !value.companyId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'COMPANY_ADMIN／COMPANY_STAFF 需要 companyId',
+        path: ['companyId'],
+      });
+    }
+    if (!needsCompany && value.companyId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: '只有公司角色可以指定 companyId',
+        path: ['companyId'],
+      });
+    }
+  });
+export type UpsertAllowedUserInput = z.infer<typeof upsertAllowedUserInput>;
+
+// ---------------------------------------------------------------------------
+// Company portal
+// ---------------------------------------------------------------------------
+
+export const createCompanyOrderInput = z
+  .object({
+    idempotencyKey,
+    items: z
+      .array(
+        z.object({
+          skuId: nonEmpty,
+          qty: z.number().int().positive(),
+        }),
+      )
+      .min(1)
+      .max(50),
+    destination: z.string().min(1).max(200).optional(),
+    customerEmail: z.string().trim().email().max(200).optional(),
+    note: z.string().max(500).optional(),
+  })
+  .refine(
+    (value) => new Set(value.items.map((item) => item.skuId)).size === value.items.length,
+    { message: 'items 不可有重複的 skuId', path: ['items'] },
+  );
+export type CreateCompanyOrderInput = z.infer<typeof createCompanyOrderInput>;
+
+export const cancelCompanyOrderInput = z.object({
+  orderNo: nonEmpty,
+  reason: z.string().max(500).optional(),
+});
+export type CancelCompanyOrderInput = z.infer<typeof cancelCompanyOrderInput>;
+
+export const createCompanyUserInput = z.object({
+  email: z.string().email().max(200),
+  name: nonEmpty,
+  password: z.string().min(8).max(128),
+});
+export type CreateCompanyUserInput = z.infer<typeof createCompanyUserInput>;
+
+export const setCompanyUserActiveInput = z.object({
+  uid: nonEmpty,
+  active: z.boolean(),
+});
+export type SetCompanyUserActiveInput = z.infer<typeof setCompanyUserActiveInput>;
 
 export const startPickListInput = z.object({
   pickListNo: nonEmpty,
@@ -153,6 +246,8 @@ const quantity = z.number().int().positive();
 
 export const receiveInboundInput = z.object({
   receiptNo: nonEmpty,
+  /** Required for warehouse staff; company roles use their own companyId. */
+  companyId: nonEmpty.optional(),
   skuId: nonEmpty,
   qty: quantity,
   supplierName: z.string().max(200).optional(),
@@ -172,6 +267,7 @@ export type PutAwayInput = z.infer<typeof putAwayInput>;
 
 export const submitCycleCountInput = z.object({
   countId: nonEmpty,
+  companyId: nonEmpty.optional(),
   skuId: nonEmpty,
   locationCode: locationCode.optional(),
   countedQty: z.number().int().nonnegative(),
@@ -194,6 +290,7 @@ export type ApproveCycleCountInput = z.infer<typeof approveCycleCountInput>;
 
 export const adjustStockInput = z.object({
   adjustmentId: nonEmpty,
+  companyId: nonEmpty.optional(),
   skuId: nonEmpty,
   qtyDelta: z
     .number()
@@ -253,6 +350,8 @@ export const releaseReservationInput = z.object({
 export type ReleaseReservationInput = z.infer<typeof releaseReservationInput>;
 
 export const reconcileInventoryInput = z.object({
+  /** Company scope; required for manager reconciliation. */
+  companyId: nonEmpty.optional(),
   /** When true, fix reserved/available counters (onHand and bins are report-only). */
   apply: z.boolean().optional().default(false),
 });
