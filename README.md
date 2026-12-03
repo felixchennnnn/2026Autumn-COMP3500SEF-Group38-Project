@@ -163,13 +163,52 @@ All client writes are denied by Firestore rules. Business operations go through 
 └── README.md
 ```
 
+### Key Files & Links
+
+| Path | Description |
+| :--- | :--- |
+| [`README.md`](README.md) | Project overview, status, layout and operation guide |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: typecheck, unit, build, rules, smoke and Playwright |
+| [`backend/src/index.ts`](backend/src/index.ts) | Cloud Functions entry point |
+| [`backend/src/core/`](backend/src/core/) | Order, pick-list, package, dispatch and tracking state machines |
+| [`backend/src/modules/`](backend/src/modules/) | Auth, fulfilment, dispatch, inventory, returns, company and customer callables |
+| [`database/firestore.rules`](database/firestore.rules) | Role- and company-scoped Firestore access |
+| [`database/firestore.indexes.json`](database/firestore.indexes.json) | Composite indexes for dispatch and tracking queries |
+| [`database/seed/seed.ts`](database/seed/seed.ts) | Reproducible demo data for the emulator and production |
+| [`frontend/src/app/App.tsx`](frontend/src/app/App.tsx) | React routes and role guards |
+| [`frontend/src/features/`](frontend/src/features/) | Role portals, tracking map, labels and admin pages |
+| [`shared/src/schemas.ts`](shared/src/schemas.ts) | Zod request contracts shared by frontend and backend |
+| [`tests/e2e/`](tests/e2e/) | Playwright browser suites |
+| [`playwright.config.ts`](playwright.config.ts) | E2E configuration and web-server startup |
+| [`firebase.json`](firebase.json) | Functions, Hosting, Firestore rules/indexes and Storage rules |
+| [`docs/Group38-Project Report.pdf`](docs/Group38-Project%20Report.pdf) | Final report (PDF) |
+| [`docs/08-user-guide.md`](docs/08-user-guide.md) | End-to-end user guide |
+
+---
+
+## Project Report
+
+| Format | Link | Notes |
+| :--- | :--- | :--- |
+| PDF | [Group38-Project Report.pdf](docs/Group38-Project%20Report.pdf) | Submission-ready report with figures, tables, references and appendices |
+| Word | [Group38-Project Report.docx](docs/Group38-Project%20Report.docx) | Editable source |
+| Markdown | [Group38-Project Report.md](docs/Group38-Project%20Report.md) | Viewable on GitHub |
+| Original draft | [Group38-Project Report (draft).docx](docs/requirements/Group38-Project%20Report%20%28draft%29.docx) | Preserved input document |
+
+The report follows the course structure: Abstract; introduction; requirements; design; implementation; validation and testing; evolution; conclusion; references; requirement traceability, collection summary and test-evidence appendices; and a glossary. Figures are generated from the PlantUML sources in [`docs/figures/`](docs/figures/).
+
+## Final Presentation
+
+Final presentation slides and the recorded walkthrough will be linked here after the 2026-12-08 presentation.
+
 ---
 
 ## Documentation
 
 | Document | Contents |
 | :--- | :--- |
-| [Group 38 Project Report](docs/Group38-Project%20Report.docx) | Full course report: introduction, requirements, design, implementation, testing and evolution |
+| [Group 38 Project Report (PDF)](docs/Group38-Project%20Report.pdf) | Full course report: introduction, requirements, design, implementation, testing and evolution |
+| [Group 38 Project Report (Word)](docs/Group38-Project%20Report.docx) | Editable report source |
 | [Project Report (Markdown)](docs/Group38-Project%20Report.md) | Viewable Markdown copy of the report |
 | [Tech Stack](docs/01-tech-stack.md) | Stack decisions and architecture notes |
 | [Repository Structure & Git Workflow](docs/02-repo-structure-and-git-workflow.md) | Branching, commits, PR conventions |
@@ -192,6 +231,16 @@ All client writes are denied by Firestore rules. Business operations go through 
 ---
 
 ## Operation Guide
+
+| I want to… | Go to |
+| :--- | :--- |
+| Check what needs installing | [Requirements](#requirements) |
+| Run the free local demo | [Local demo (Firebase Emulator)](#local-demo-firebase-emulator) |
+| Connect to the real Firebase project | [Production Firebase](#production-firebase) |
+| Sign in with a demo account | [Demo Accounts](#demo-accounts) |
+| Run the test suites | [Test Commands](#test-commands) |
+| Deploy | [Deploy](#deploy) |
+| Enable the delivery map | [Delivery Map Setup](#delivery-map-setup) |
 
 ### Requirements
 

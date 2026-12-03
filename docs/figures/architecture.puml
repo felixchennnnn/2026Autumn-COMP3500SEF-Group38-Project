@@ -1,0 +1,46 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam component {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+}
+
+package "Browser" {
+  [React 19 + TypeScript\nAnt Design · TanStack Query · React Router] as UI
+}
+
+package "Shared workspace" {
+  [Zod schemas · types · statuses] as Shared
+}
+
+package "Firebase project (wms-phase1-prod / demo-wms)" {
+  [Firebase Authentication\nEmail/Password · Google (optional)] as Auth
+  [Cloud Firestore\ncollections · rules · indexes] as DB
+  [Cloud Functions v2\nNode.js 22 · 39 callables] as FN
+  [Cloud Storage\nPDF labels] as Storage
+  [Firebase Hosting\nproduction build] as Hosting
+}
+
+UI --> Shared : imports contracts
+Hosting --> UI : serves bundle
+UI --> Auth : sign-in / ID token
+UI --> DB : role-scoped reads
+UI --> FN : callable writes
+UI --> Storage : label downloads
+FN --> Auth : custom claims
+FN --> DB : transactions / audit
+FN --> Storage : upload label PDFs
+
+note right of FN
+  All writes are server-side.
+  Firestore rules deny direct client writes.
+  Version checks, idempotency keys and
+  audit logs run inside callables.
+end note
+@enduml

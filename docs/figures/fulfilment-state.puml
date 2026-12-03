@@ -1,0 +1,52 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam state {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+
+state "CREATED" as CREATED
+state "ALLOCATED\nstock reserved" as ALLOCATED
+state "PICKING" as PICKING
+state "PICKED" as PICKED
+state "PACKED" as PACKED
+state "READY_TO_DISPATCH\nlabels generated" as READY
+state "DISPATCHED\nhanded over" as DISPATCHED
+state "IN_TRANSIT" as TRANSIT
+state "AWAITING_PICKUP" as PICKUP
+state "DELIVERED" as DELIVERED
+state "EXCEPTION" as EXCEPTION
+state "RETURNED" as RETURNED
+state "CANCELLED" as CANCELLED
+
+[*] --> CREATED
+CREATED --> ALLOCATED : reserve stock
+CREATED --> CANCELLED : cancel order
+ALLOCATED --> PICKING : start pick list
+ALLOCATED --> CANCELLED : cancel order / release reservation
+PICKING --> PICKED : complete pick (incl. short pick)
+PICKING --> ALLOCATED : cancel pick list
+PICKED --> PACKED : seal package
+PACKED --> READY : generate labels
+READY --> DISPATCHED : create dispatch + handover
+READY --> PACKED : void package
+DISPATCHED --> TRANSIT : tracking event
+TRANSIT --> PICKUP : customer pickup
+TRANSIT --> DELIVERED : signed for
+PICKUP --> DELIVERED : pickup code used
+TRANSIT --> EXCEPTION : delivery exception
+PICKUP --> EXCEPTION : delivery exception
+EXCEPTION --> RETURNED : return completed
+DELIVERED --> RETURNED : post-delivery return
+DELIVERED --> [*]
+RETURNED --> [*]
+CANCELLED --> [*]
+
+note bottom of DISPATCHED
+  Dispatch status values:
+  CREATED → ASSIGNED → HANDED_OVER
+  → IN_TRANSIT → AWAITING_PICKUP
+  → DELIVERED / EXCEPTION / RETURNED
+end note
+@enduml
