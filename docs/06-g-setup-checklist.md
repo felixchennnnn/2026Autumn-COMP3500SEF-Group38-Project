@@ -1,5 +1,7 @@
 # 06 — G 的 Firebase／GitHub 設定 Checklist
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 > 對象：G（整合、CI、部署）。  
 > 目標：把本機 scaffold 變成可協作、可 CI、可部署的 Firebase 專案。  
 > 這份文件只列**需要人工在 GitHub／Firebase Console 完成**的步驟；repo 內已建立的檔案見文末。  

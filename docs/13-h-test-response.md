@@ -1,5 +1,7 @@
 # H 測試包回應與修復記錄
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 > 對應測試包：`Member_H_Testing_Package`（Liu Yueyuan，2026-11-30，<https://wms-phase1-prod.web.app>）
 > 結果：18 項核心用例，16 通過、2 失敗（H-09、H-14）。本文件記錄根因、程式修復、正式環境處置與建議回覆。
 

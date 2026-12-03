@@ -1,5 +1,7 @@
 # 11 — 課程 Demo 操作清單（本機 Firebase Emulator）
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 > 模式：本機 Emulator（完全免費，不需要 Blaze／信用卡）。  
 > 功能：登入、揀貨（含草稿）、打包、PDF 標籤（含 dispatchNo／目的地）、派送、交接、追蹤、庫存收貨／上架／盤點／調整、SKU／庫位主檔、reservation 建立／釋放／對帳、取消／作廢／部分退貨。  
 > 適用：課堂展示、錄影、組員驗收。

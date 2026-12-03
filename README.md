@@ -10,19 +10,39 @@ A web-based Warehouse Management System (WMS) MVP for inventory, receiving and p
 
 ## Group Members
 
-| Name | Student ID |
-| :--- | :--- |
-| LIU YA TAO | 13791316 |
-| CHANG RUI NING | 13776767 |
-| LIU YI ZHEN | 13772603 |
-| LO HONG CHUN | 14451159 |
-| LAI CHING LAM | 13871212 |
-| CHAN YAT FUNG | 13885820 |
-| CHEN HEUNG KUEN | 13595679 |
-| YIM PAK HIM | 14601431 |
-| LIU YUE YUAN | 13806082 |
+| ID | Name | Student ID |
+| :---: | :--- | :--- |
+| A | Liu Ya Tao | 13791316 |
+| B | Yim Pak Him | 14601431 |
+| C | Liu Yizhen | 13772603 |
+| D | LO Hong Chun | 14451159 |
+| E | Chang Ruining | 13776767 |
+| F | Chen Heung Kuen | 13595679 |
+| G | Lai Ching Lam | 13871212 |
+| H | Liu Yueyuan | 13806082 |
+| I | Chan Yat Fung | 13885820 |
 
 Source: [COMP3500SEF Group Project Report (Group 38)](docs/Group38-Project%20Report.docx).
+
+---
+
+## Team Contributions
+
+The repository follows the course's 9-person allocation table. The full scope, repository evidence, boundaries and percentages are in [`docs/14-contribution-plan.md`](docs/14-contribution-plan.md).
+
+| ID | Name | Role | Share | Key scope |
+| :---: | :--- | :--- | :---: | :--- |
+| A | Liu Ya Tao | Team Leader + F.2 | 14% | Customer/company portals, tracking map, company integration; project coordination and review |
+| B | Yim Pak Him | Requirements Analyst | 8% | Functional/non-functional requirements, use cases, scope and traceability |
+| C | Liu Yizhen | System Designer (architecture) | 8% | System architecture, class diagrams and module interfaces |
+| D | LO Hong Chun | System Designer (data) | 8% | ER/sequence views, Firestore collections, fields and indexes |
+| E | Chang Ruining | Developer (login + inventory) | 14% | Authentication, RBAC, allowed users, inventory engine and inventory UI |
+| F | Chen Heung Kuen | Developer (orders + tracking, F.1) | 18% | Backend mainline, state machines, 39 callables, fulfilment, dispatch and returns |
+| G | Lai Ching Lam | Developer (GitHub / integration) | 12% | GitHub, CI/deploy, Firebase config, rules/indexes, README and integration fixes |
+| H | Liu Yueyuan | Tester (test cases) | 9% | Test-case design, functional testing and test records |
+| I | Chan Yat Fung | Tester (bug / regression) | 9% | Bug tracking, regression, test-report material and final demo verification |
+
+> Individual logbooks are each member's own work. No shared logbook or logbook templates are stored in this repository.
 
 ---
 
@@ -196,6 +216,8 @@ All client writes are denied by Firestore rules. Business operations go through 
 | Original draft | [Group38-Project Report (draft).docx](docs/requirements/Group38-Project%20Report%20%28draft%29.docx) | Preserved input document |
 
 The report follows the course structure: Abstract; introduction; requirements; design; implementation; validation and testing; evolution; conclusion; references; requirement traceability, collection summary and test-evidence appendices; and a glossary. Figures are generated from the PlantUML sources in [`docs/figures/`](docs/figures/).
+
+> The course allocation table sets a **1000-word limit** for the Project Report. The files above are the detailed working report; a condensed submission version is still required.
 
 ## Final Presentation
 

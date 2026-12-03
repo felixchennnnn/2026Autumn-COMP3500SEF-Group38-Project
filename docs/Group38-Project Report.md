@@ -10,17 +10,17 @@ Hong Kong Metropolitan University
 
 ### Team Members
 
-| Name | Student ID |
-| :--- | :--- |
-| LIU YA TAO | 13791316 |
-| CHANG RUI NING | 13776767 |
-| LIU YI ZHEN | 13772603 |
-| LO HONG CHUN | 14451159 |
-| LAI CHING LAM | 13871212 |
-| CHAN YAT FUNG | 13885820 |
-| CHEN HEUNG KUEN | 13595679 |
-| YIM PAK HIM | 14601431 |
-| LIU YUE YUAN | 13806082 |
+| ID | Name | Student ID |
+| :---: | :--- | :--- |
+| A | Liu Ya Tao | 13791316 |
+| B | Yim Pak Him | 14601431 |
+| C | Liu Yizhen | 13772603 |
+| D | LO Hong Chun | 14451159 |
+| E | Chang Ruining | 13776767 |
+| F | Chen Heung Kuen | 13595679 |
+| G | Lai Ching Lam | 13871212 |
+| H | Liu Yueyuan | 13806082 |
+| I | Chan Yat Fung | 13885820 |
 
 <!-- pagebreak -->
 
@@ -47,6 +47,33 @@ The team followed a waterfall model, moving from planning and design to building
 ### 1.4 Report Structure
 
 Section 2 defines the functional and non-functional requirements. Section 3 presents the architecture, data design, workflows, state models and UI trade-offs. Section 4 describes the implementation of each module and the security controls. Section 5 reports the automated and manual verification results. Section 6 reflects on challenges, limitations and the evolution plan, and Section 7 concludes.
+
+### 1.5 Team Roles and Contributions
+
+The project follows the course's 9-person allocation table. The full scope, repository evidence, boundaries and percentages are maintained in [`14-contribution-plan.md`](14-contribution-plan.md).
+
+| ID | Name | Role | Share |
+| :---: | :--- | :--- | :---: |
+| A | Liu Ya Tao | Team Leader + F.2 | 14% |
+| B | Yim Pak Him | Requirements Analyst | 8% |
+| C | Liu Yizhen | System Designer (architecture) | 8% |
+| D | LO Hong Chun | System Designer (data) | 8% |
+| E | Chang Ruining | Developer (login + inventory) | 14% |
+| F | Chen Heung Kuen | Developer (orders + tracking, F.1) | 18% |
+| G | Lai Ching Lam | Developer (GitHub / integration) | 12% |
+| H | Liu Yueyuan | Tester (test cases) | 9% |
+| I | Chan Yat Fung | Tester (bug / regression) | 9% |
+
+| Report area | Owner |
+| :--- | :--- |
+| Requirements and actors (§1–2, Appendix A) | B — Yim Pak Him |
+| Architecture and module interfaces (§3.1/3.3/3.5) | C — Liu Yizhen |
+| Data model and state models (§3.2/3.4, Appendix B) | D — LO Hong Chun with F.1 |
+| Authentication and inventory (§4.2/4.3) | E — Chang Ruining |
+| Orders, labels, dispatch and returns (§4.4/4.5/4.7 backend) | F — Chen Heung Kuen (F.1) |
+| Customer/company portals and tracking map (§4.6/4.7 UI) | A — Liu Ya Tao (F.2) |
+| Security, environments and CI/CD (§4.8/4.9) | E, F.1 and G |
+| Testing and regression (§5) | H — Liu Yueyuan and I — Chan Yat Fung |
 
 ## 2. Software Specification and Requirements Engineering
 
@@ -244,7 +271,7 @@ The emulator environment (`demo-wms`) runs Auth, Firestore, Functions and Storag
 
 ### 5.1 Verification Strategy
 
-Verification follows the requirement layers: pure unit tests for state machines, validators and role safeguards; rules tests for access control; an API smoke suite for multi-step workflows against the emulator; and Playwright for browser workflows. The independent Member H test package provides a black-box check of the deployed system against 18 use cases. CI repeats the automated gates on every change.
+Verification follows the requirement layers: pure unit tests for state machines, validators and role safeguards; rules tests for access control; an API smoke suite for multi-step workflows against the emulator; and Playwright for browser workflows. Liu Yueyuan's independent test package (Tester H) provides a black-box check of the deployed system against 18 use cases. CI repeats the automated gates on every change.
 
 ### 5.2 Automated Results
 
@@ -264,9 +291,9 @@ The E2E suite covers the packer pick/package/seal flow, staff inventory operatio
 
 ### 5.3 Independent Test Package
 
-Member H executed 18 black-box cases against the deployed site on 2026-11-30. Sixteen passed. Two failed: H-09 (the packer account displayed `COMPANY_STAFF`) and H-14 (company order creation returned `NO_PACKER_AVAILABLE`). Both traced to the same production data issue: `allowedUsers/packer@wms.local` had been changed to a company staff role, leaving no active packer, so `createCompanyOrder` correctly rejected the request. The codebase and seed still defined the account as `PACKER`.
+Liu Yueyuan (Tester H) executed 18 black-box cases against the deployed site on 2026-11-30. Sixteen passed. Two failed: H-09 (the packer account displayed `COMPANY_STAFF`) and H-14 (company order creation returned `NO_PACKER_AVAILABLE`). Both traced to the same production data issue: `allowedUsers/packer@wms.local` had been changed to a company staff role, leaving no active packer, so `createCompanyOrder` correctly rejected the request. The codebase and seed still defined the account as `PACKER`.
 
-The fix combined data repair and code hardening: `syncMyRole` now rewrites role and roles claims from `allowedUsers`; `upsertAllowedUser` refuses to remove the last active packer (`LAST_PACKER_ROLE`); the frontend translates callable reasons into readable messages; and a repair script plus regression tests were added. The production account was repaired and the fixes were deployed. A re-test by H is pending at the time of writing.
+The fix combined data repair and code hardening: `syncMyRole` now rewrites role and roles claims from `allowedUsers`; `upsertAllowedUser` refuses to remove the last active packer (`LAST_PACKER_ROLE`); the frontend translates callable reasons into readable messages; and a repair script plus regression tests were added. The production account was repaired and the fixes were deployed. A re-test by Liu Yueyuan is pending at the time of writing.
 
 **Table 5 — Independent test package outcome**
 

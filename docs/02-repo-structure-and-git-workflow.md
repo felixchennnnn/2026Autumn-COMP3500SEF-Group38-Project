@@ -1,5 +1,7 @@
 # 02 — GitHub 建倉、目錄結構與分支策略
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 > ⚠️ **部分歷史文件（2026-10-24）**：GitHub Flow、分支命名、Conventional Commits 與 PR 規範仍然適用；但目錄結構已改為 npm workspaces（`shared`、`backend`、`frontend`），NestJS 的 `apps/api` 路徑已不存在。現行結構見 [`README.md`](../README.md)。
 
 > **現行結構（2026-12-03）**：`.github/`、`backend/`、`database/`、`docs/`、`frontend/`、`shared/`、`tests/`，根目錄為 `README.md`。下方 NestJS／Prisma／pnpm 樹狀圖只作歷史參考。

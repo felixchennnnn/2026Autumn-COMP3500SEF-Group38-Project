@@ -1,5 +1,7 @@
 # 05 — F 模組 Firebase 實作藍圖（React + Firestore + Cloud Functions）
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 | 項目 | 內容 |
 | --- | --- |
 | 階段 | Phase 2／3 — Firebase 實作基線 |

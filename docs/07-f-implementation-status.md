@@ -1,5 +1,7 @@
 # 07 — 實作狀態（E／F／G，2026-11-12）
 
+> **2026-12-03 分工對照（9 人）**：A = Liu Ya Tao（Team Leader + F.2）、B = Yim Pak Him（需求）、C = Liu Yizhen（架構）、D = LO Hong Chun（資料）、E = Chang Ruining（登入／庫存）、F = Chen Heung Keun（F.1 後端／訂單／追蹤）、G = Lai Ching Lam（GitHub／CI／部署）、H = Liu Yueyuan（測試用例）、I = Chan Yat Fung（Bug／回歸）。本文件原有的 E／F／G 是舊模組標籤；完整分配與邊界見 [`14-contribution-plan.md`](./14-contribution-plan.md)。
+
 > 本文件說明 repo 內已完成哪些程式、驗證結果，以及仍屬外部設定的項目。  
 > 實作依據：[`05-f-firebase-blueprint.md`](./05-f-firebase-blueprint.md)。  
 > 狀態：**M0–M7＋P1 補強程式與本機驗證完成**；真實 Firebase／GitHub 部署設定仍待 G 以實際帳號完成（見 §3）。
@@ -147,12 +149,12 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 - [x] 真實 callable 驗證：`searchDispatches` 查到 `TRK-0002`。
 - [x] 真實 PDF 驗證：`generateLabel` 產生 4,367 bytes PDF，Storage 下載回傳 `%PDF-`。
 - [ ] Service account → GitHub secret `FIREBASE_SERVICE_ACCOUNT`。
-- [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@chenheungkuen-beep`）。
+- [ ] Branch protection、collaborators、CODEOWNERS 真實帳號（目前 `@felixchennnnn`）。
 - [x] README 已改為現行 Firebase 版本，移除 `{{ORG}}`／`{{REPO}}`／`{{TEAM}}` 佔位。
-- [ ] Logbook 的個人日期、工時、截圖與簽名由 E／F／G 本人確認。
-- [ ] CI 綠燈與 deploy 截圖放入 `docs/logbook-assets/`。
+- [ ] 個人 logbook 由各成員自行提交；本 repo 不保存個人 logbook 或模板（見 `docs/14-contribution-plan.md`）。
+- [ ] CI 綠燈與 deploy 截圖由 G 保存（不放入 repo）。
 
-> 專案／Hosting／Firestore rules 已完成；正式環境已部署 27 支 Functions、rules／indexes，`seed:real` 已完成。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
+> 專案／Hosting／Firestore rules 已完成；正式環境已部署 39 支 Functions、rules／indexes，`seed:real` 已完成。程式與 workflow 已就緒（`.github/workflows/ci.yml`、`deploy.yml`、`docs/06`）。
 
 ### 3.2 執行期選項
 
