@@ -5,7 +5,7 @@
 A web-based Warehouse Management System (WMS) MVP for inventory, receiving and put-away, cycle counts, order fulfilment, packing and PDF labels, dispatch and handover, delivery tracking, and customer/company self-service portals. The system is built as an npm-workspaces monorepo with **React 19 + TypeScript** on the front end and **Firebase (Auth, Firestore, Cloud Functions v2, Storage, Hosting)** on the back end.
 
 > **Live demo:** <https://wms-phase1-prod.web.app>  
-> **Local demo (free, recommended):** Firebase Emulator Suite, seeded data, no billing required.
+
 
 ---
 
