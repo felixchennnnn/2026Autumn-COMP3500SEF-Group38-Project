@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   Alert,
   Button,
@@ -33,6 +34,10 @@ interface ShipmentDrawerProps {
 
 export function ShipmentDrawer({ shipment, open, onClose }: ShipmentDrawerProps) {
   const { t, language } = useI18n();
+  const points = useMemo(
+    () => (shipment ? shipmentMapPoints(shipment.events, language) : []),
+    [shipment, language],
+  );
   if (!shipment) {
     return (
       <Drawer
@@ -50,7 +55,6 @@ export function ShipmentDrawer({ shipment, open, onClose }: ShipmentDrawerProps)
     shipment.stage === 'DELIVERED' ? 5 : (STAGE_INDEX[shipment.stage] ?? 1);
   const showPickupInfo =
     Boolean(shipment.pickupCode) || shipment.stage === 'AWAITING_PICKUP';
-  const points = shipmentMapPoints(shipment.events, language);
   const timelineItems = [...shipment.events].reverse().map((event) => ({
     color: eventColor(event.status),
     children: (

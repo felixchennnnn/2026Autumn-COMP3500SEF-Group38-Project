@@ -228,6 +228,11 @@ const zh = {
   'tracking.map.noKey': '未設定 VITE_GOOGLE_MAPS_API_KEY，地圖功能停用；時間軸仍可正常使用。',
   'tracking.map.noPoints': '目前沒有含座標的追蹤事件。',
   'tracking.map.error': '地圖載入失敗',
+  'tracking.map.hint': '編號依時間順序排列，點擊標記可查看事件詳情；藍線為配送路線。',
+  'tracking.map.authError':
+    'Google Maps 驗證失敗：請確認已啟用 Maps JavaScript API、啟用 billing，並允許此網域的 referrer。',
+  'tracking.map.time': '時間',
+  'tracking.map.source': '來源',
 
   'customer.title': '我的包裹',
   'customer.subtitle': '即時查看物流進度、取件碼與簽收狀態，每 30 秒自動更新。',
@@ -507,8 +512,13 @@ const zh = {
   'dispatch.detail.addEventTitle': '新增追蹤事件（Manager）',
   'dispatch.detail.eventStatus': '事件狀態',
   'dispatch.detail.eventLocation': '地點',
+  'dispatch.detail.eventLat': '緯度（選填）',
+  'dispatch.detail.eventLng': '經度（選填）',
+  'dispatch.detail.eventCoordHint': '緯度與經度需同時填寫，事件才會標在地圖上。',
+  'dispatch.detail.eventCoordPair': '緯度與經度需同時填寫。',
   'dispatch.detail.eventDescription': '說明',
   'dispatch.detail.eventTime': '發生時間',
+  'dispatch.detail.mapTitle': '配送地圖',
   'dispatch.detail.addEventSubmit': '新增事件',
   'dispatch.detail.addEventSuccess': '追蹤事件已新增',
   'dispatch.detail.handoverInfo': '交接資訊',
@@ -851,6 +861,12 @@ const en: Record<TranslationKey, string> = {
     'VITE_GOOGLE_MAPS_API_KEY is not configured; the map is disabled. The timeline still works.',
   'tracking.map.noPoints': 'No tracking events with coordinates yet.',
   'tracking.map.error': 'Failed to load the map',
+  'tracking.map.hint':
+    'Markers are numbered in time order; click a marker for details. The blue line traces the delivery route.',
+  'tracking.map.authError':
+    'Google Maps authentication failed. Check that the Maps JavaScript API is enabled, billing is active, and the API key allows this site.',
+  'tracking.map.time': 'Time',
+  'tracking.map.source': 'Source',
 
   'customer.title': 'My Parcels',
   'customer.subtitle':
@@ -1149,8 +1165,14 @@ const en: Record<TranslationKey, string> = {
   'dispatch.detail.addEventTitle': 'Add Tracking Event (Manager)',
   'dispatch.detail.eventStatus': 'Event Status',
   'dispatch.detail.eventLocation': 'Location',
+  'dispatch.detail.eventLat': 'Latitude (optional)',
+  'dispatch.detail.eventLng': 'Longitude (optional)',
+  'dispatch.detail.eventCoordHint':
+    'Enter latitude and longitude together to show the event on the map.',
+  'dispatch.detail.eventCoordPair': 'Latitude and longitude must be filled in together.',
   'dispatch.detail.eventDescription': 'Description',
   'dispatch.detail.eventTime': 'Occurred At',
+  'dispatch.detail.mapTitle': 'Delivery Map',
   'dispatch.detail.addEventSubmit': 'Add Event',
   'dispatch.detail.addEventSuccess': 'Tracking event added',
   'dispatch.detail.handoverInfo': 'Handover Information',

@@ -33,8 +33,10 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import type { DispatchStatus, TrackingEventStatus } from '@wms/shared';
 import { TRACKING_EVENT_STATUSES } from '@wms/shared';
+import { TrackingMap } from '../../components/TrackingMap';
 import { db } from '../../lib/firebase';
 import { callFunction } from '../../lib/functions';
+import { eventHexColor } from '../../lib/eventColors';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { statusLabel } from '../../i18n/statusLabels';
@@ -92,6 +94,8 @@ interface TrackingEventRow {
   id: string;
   status: TrackingEventStatus;
   location?: string;
+  lat?: number;
+  lng?: number;
   description?: string;
   occurredAt: unknown;
   source: string;
@@ -202,6 +206,8 @@ async function fetchTrackingEvents(dispatchNo: string): Promise<TrackingEventRow
       id: event.id,
       status: event.get('status') as TrackingEventStatus,
       location: (event.get('location') as string | null) ?? undefined,
+      lat: typeof event.get('lat') === 'number' ? (event.get('lat') as number) : undefined,
+      lng: typeof event.get('lng') === 'number' ? (event.get('lng') as number) : undefined,
       description: (event.get('description') as string | null) ?? undefined,
       occurredAt: event.get('occurredAt'),
       source: String(event.get('source') ?? ''),
@@ -260,6 +266,8 @@ interface EventValues {
   status: TrackingEventStatus;
   location?: string;
   description?: string;
+  lat?: number;
+  lng?: number;
   occurredAt: Dayjs;
 }
 
@@ -392,6 +400,8 @@ export function DispatchDetailPage() {
       status: TrackingEventStatus;
       location?: string;
       description?: string;
+      lat?: number;
+      lng?: number;
       occurredAt: string;
     }) =>
       callFunction<typeof input, { dispatchNo: string; status: string }>(
@@ -493,11 +503,18 @@ export function DispatchDetailPage() {
     } catch {
       return;
     }
+    const hasLat = typeof values.lat === 'number';
+    const hasLng = typeof values.lng === 'number';
+    if (hasLat !== hasLng) {
+      message.error(t('dispatch.detail.eventCoordPair'));
+      return;
+    }
     addEvent.mutate({
       dispatchNo: dispatch.data.dispatchNo,
       status: values.status,
       ...(values.location?.trim() ? { location: values.location.trim() } : {}),
       ...(values.description?.trim() ? { description: values.description.trim() } : {}),
+      ...(hasLat && hasLng ? { lat: values.lat, lng: values.lng } : {}),
       occurredAt: values.occurredAt.toISOString(),
     });
   }
@@ -580,6 +597,25 @@ export function DispatchDetailPage() {
   const hasDiscrepancy = Form.useWatch('hasDiscrepancy', handoverForm);
   const availableFleets = (fleets.data ?? []).filter(
     (fleet) => !watchedCarrierId || fleet.carrierId === watchedCarrierId,
+  );
+
+  const mapPoints = useMemo(
+    () =>
+      (events.data ?? [])
+        .filter(
+          (event): event is TrackingEventRow & { lat: number; lng: number } =>
+            typeof event.lat === 'number' && typeof event.lng === 'number',
+        )
+        .map((event) => ({
+          lat: event.lat,
+          lng: event.lng,
+          title: `${statusLabel(language, event.status)}${event.location ? ` · ${event.location}` : ''}`,
+          description: event.description,
+          timeText: formatDateTime(event.occurredAt, language),
+          source: event.source,
+          color: eventHexColor(event.status),
+        })),
+    [events.data, language],
   );
 
   const remainingRows = useMemo<RemainingRow[]>(() => {
@@ -919,6 +955,10 @@ export function DispatchDetailPage() {
         </Card>
       )}
 
+      <Card title={t('dispatch.detail.mapTitle')}>
+        <TrackingMap points={mapPoints} height={320} />
+      </Card>
+
       <Card title={t('dispatch.detail.timelineTitle')}>
         {timelineItems.length > 0 ? (
           <Timeline items={timelineItems} />
@@ -946,6 +986,12 @@ export function DispatchDetailPage() {
             <Form.Item name="location" label={t('dispatch.detail.eventLocation')}>
               <Input allowClear />
             </Form.Item>
+            <Form.Item name="lat" label={t('dispatch.detail.eventLat')}>
+              <InputNumber min={-90} max={90} precision={6} style={{ width: 130 }} />
+            </Form.Item>
+            <Form.Item name="lng" label={t('dispatch.detail.eventLng')}>
+              <InputNumber min={-180} max={180} precision={6} style={{ width: 130 }} />
+            </Form.Item>
             <Form.Item name="description" label={t('dispatch.detail.eventDescription')}>
               <Input allowClear />
             </Form.Item>
@@ -956,6 +1002,9 @@ export function DispatchDetailPage() {
               {t('dispatch.detail.addEventSubmit')}
             </Button>
           </Form>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+            {t('dispatch.detail.eventCoordHint')}
+          </Typography.Paragraph>
         </Card>
       )}
 

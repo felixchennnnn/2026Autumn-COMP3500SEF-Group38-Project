@@ -1,6 +1,9 @@
 import type { CustomerShipmentEvent, TrackingEventStatus } from '@wms/shared';
+import type { TrackingMapPoint } from '../../components/TrackingMap';
 import type { Language } from '../../i18n/LanguageProvider';
 import { customerStatusLabel } from '../../i18n/statusLabels';
+import { eventHexColor } from '../../lib/eventColors';
+import { formatDateTime } from '../../lib/format';
 
 export const STAGE_INDEX: Record<string, number> = {
   PREPARING: 0,
@@ -39,7 +42,7 @@ export function customerStepItems(language: Language) {
 export function shipmentMapPoints(
   events: CustomerShipmentEvent[],
   language: Language,
-): { lat: number; lng: number; title: string }[] {
+): TrackingMapPoint[] {
   return events
     .filter(
       (event): event is CustomerShipmentEvent & { lat: number; lng: number } =>
@@ -51,6 +54,9 @@ export function shipmentMapPoints(
       title: `${customerStatusLabel(language, event.status)}${
         event.location ? ` · ${event.location}` : ''
       }`,
+      description: event.description ?? undefined,
+      timeText: event.occurredAt ? formatDateTime(event.occurredAt, language) : undefined,
+      color: eventHexColor(event.status),
     }));
 }
 

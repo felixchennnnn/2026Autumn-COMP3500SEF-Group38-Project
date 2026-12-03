@@ -39,6 +39,7 @@
 - 主檔管理：SKU（條碼／單位／安全庫存）與庫位（區域／走道／容量）。
 - Manager 標籤檢視：搜尋 package／訂單／barcode、查看重印次數／列印時間、下載 PDF。
 - 派送列表：狀態／車隊／建立日期篩選＋Firestore cursor 分頁。
+- 配送地圖：追蹤事件依時間順序編號，藍線連接配送路線並標示方向；點擊 marker 可看狀態／地點／說明／時間，重疊座標會自動散開；派送單詳情頁同步顯示地圖；Manager 新增事件可填經緯度。
 - 例外／補償流程：取消揀貨單、取消派送單、作廢 package（OPEN／PACKED／LABELED）、部分／全單退貨。
 - Packer 揀貨草稿儲存／恢復；標籤 PDF 含 dispatchNo 與去識別化目的地。
 - 客戶物流入口：只顯示 `customerEmail`／`customerUid` 屬於自己的訂單，經 `listMyShipments` callable 回傳簡化里程碑、取件碼與時間軸；支援狀態統計、搜尋（訂單／追蹤編號／取件碼）、篩選數量、詳情 Drawer、配送地圖、承運商／追蹤編號複製與簽收時間；客戶不具任何內部 collection 讀取權限。
@@ -219,7 +220,7 @@ VITE_FIREBASE_PROJECT_ID=
 VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
-VITE_GOOGLE_MAPS_API_KEY=      # 選填；未設時地圖顯示提示
+VITE_GOOGLE_MAPS_API_KEY=      # 選填；需在 GCP 啟用 Maps JavaScript API；未設時地圖顯示提示
 ```
 
 目前 `wms-phase1-prod` 的 config 已寫入本機 `web/.env`（該檔被 gitignore）。  
@@ -294,7 +295,7 @@ CI（`.github/workflows/ci.yml`）：
 - `reconcileInventory` 會一次讀取 inventory／locations／reservations，資料量大時需分批。
 - 入庫／上架／盤點／調整會驗證 `skus`／`locations` 主檔；舊資料需先跑 seed 或補主檔。
 - Branch protection、CODEOWNERS 真實帳號仍待 G／組員完成。
-- Google Maps 需 `VITE_GOOGLE_MAPS_API_KEY`。
+- Google Maps 需 `VITE_GOOGLE_MAPS_API_KEY`，且該 key 所屬專案要啟用 Maps JavaScript API／billing；授權失敗時頁面會顯示可讀提示。
 - PDF 標籤預設字型只有 Latin；中文需 `LABEL_FONT_PATH`。
 - Firestore 沒有 JOIN／full-text search；查詢以精確條件為主。
 - App Check、rate limit、備份屬後續階段。

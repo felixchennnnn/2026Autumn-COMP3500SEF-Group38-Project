@@ -30,7 +30,7 @@
 | Coordinator 建立派送／分配／交接 | `web/src/features/dispatch/` | ✅ |
 | 派送列表篩選＋cursor 分頁 | `DispatchListPage.tsx`、`firestore.indexes.json` | ✅ 狀態／車隊／建立日期 |
 | **Manager 標籤檢視** | `web/src/features/labels/LabelViewerPage.tsx` | ✅ 搜尋、重印次數、列印時間、下載 PDF |
-| Tracking 精確搜尋＋時間軸＋**Google Maps（有 key 時）** | `TrackingPage.tsx`、`components/TrackingMap.tsx` | ✅ 無 key 時顯示提示，不影響時間軸 |
+| Tracking 精確搜尋＋時間軸＋**Google Maps（有 key 時）** | `TrackingPage.tsx`、`components/TrackingMap.tsx` | ✅ 編號 marker／路線＋方向箭頭／InfoWindow／重疊座標散開；派送單詳情頁同地圖；無 key 或授權失敗顯示提示，不影響時間軸 |
 | **E 庫存作業頁** | `web/src/features/inventory/InventoryPage.tsx` | ✅ 總覽／入庫／上架／盤點審批／調整／異動 |
 | Manager overview／Data Inspector | `web/src/features/orders/`、`features/admin/` | ✅ |
 | Seed（含 reservations／locations／收貨／盤點） | `seed/seed.ts` | ✅ |
@@ -156,7 +156,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 
 ### 3.2 執行期選項
 
-- **Google Maps**：程式已完成；需在 `web/.env` 設 `VITE_GOOGLE_MAPS_API_KEY` 才會顯示地圖，否則顯示提示並保留時間軸。
+- **Google Maps**：程式已完成；需在 `web/.env` 設 `VITE_GOOGLE_MAPS_API_KEY`，並在 GCP 專案啟用 Maps JavaScript API（含 billing）才會顯示地圖。未設定或授權失敗時顯示提示並保留時間軸；Manager 新增追蹤事件可選填經緯度。
 - **標籤 PDF 中文字型**：預設 Helvetica 只含 Latin。若客戶名稱含中文，部署時設 `LABEL_FONT_PATH` 指向 TTF／OTF（例如 Noto Sans TC），並把字型檔一併打包。
 - **Cloud Functions 依賴**：`pdfkit`／`bwip-js` 目前由 tsup external，部署時確認 `functions` 的 `node_modules` 或 npm install 能解析這兩個套件（見 §5 風險）。
 

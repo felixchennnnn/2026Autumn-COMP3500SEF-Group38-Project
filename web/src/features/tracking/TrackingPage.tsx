@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import {
@@ -26,6 +26,7 @@ import { callFunction } from '../../lib/functions';
 import { TrackingMap } from '../../components/TrackingMap';
 import { useI18n } from '../../i18n/LanguageProvider';
 import { statusLabel } from '../../i18n/statusLabels';
+import { eventHexColor } from '../../lib/eventColors';
 import { formatDateTime, toDate } from '../../lib/format';
 
 interface SearchValues {
@@ -180,16 +181,24 @@ export function TrackingPage() {
     },
   ];
 
-  const mapPoints = (events.data ?? [])
-    .filter(
-      (event): event is TrackingEventRow & { lat: number; lng: number } =>
-        typeof event.lat === 'number' && typeof event.lng === 'number',
-    )
-    .map((event) => ({
-      lat: event.lat,
-      lng: event.lng,
-      title: `${statusLabel(language, event.status)}${event.location ? ` · ${event.location}` : ''}`,
-    }));
+  const mapPoints = useMemo(
+    () =>
+      (events.data ?? [])
+        .filter(
+          (event): event is TrackingEventRow & { lat: number; lng: number } =>
+            typeof event.lat === 'number' && typeof event.lng === 'number',
+        )
+        .map((event) => ({
+          lat: event.lat,
+          lng: event.lng,
+          title: `${statusLabel(language, event.status)}${event.location ? ` · ${event.location}` : ''}`,
+          description: event.description,
+          timeText: formatDateTime(event.occurredAt, language),
+          source: event.source,
+          color: eventHexColor(event.status),
+        })),
+    [events.data, language],
+  );
 
   const timelineItems = (events.data ?? []).map((event) => ({
     color: event.status === 'DELIVERED' ? 'green' : event.status === 'EXCEPTION' ? 'red' : 'blue',
