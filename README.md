@@ -336,8 +336,7 @@ GitHub Actions runs typecheck, unit tests, build, rules tests and the smoke suit
 
 ## Known Limitations and Future Work
 
-- **Google Maps** requires a configured `VITE_GOOGLE_MAPS_API_KEY` and an enabled Maps JavaScript API; the current map UI falls back to a notice otherwise.
-- **Google sign-in** requires enabling the Google provider in Firebase Console; Email/Password demo accounts work without it.
+
 - The MVP covers one warehouse; multi-warehouse routing and carrier APIs are out of scope.
 - No accounting, HR, hazardous-goods rules, cold-chain telemetry or offline PDA scanning.
 - PDF labels with Chinese text require `LABEL_FONT_PATH` pointing to a CJK font.
