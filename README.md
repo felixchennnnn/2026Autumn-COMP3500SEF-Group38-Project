@@ -222,11 +222,9 @@ Final presentation slides and the recorded walkthrough will be linked here after
 | [Database Guide](docs/09-database-guide.md) | Firestore data model and query examples |
 | [Logbook](docs/10-logbook.md) | Team logbook and milestone record |
 | [Demo Checklist](docs/11-demo-checklist.md) | Step-by-step demo script |
-| [Google Login Guide](docs/12-google-login.md) | Google provider and account provisioning |
 | [Test Response](docs/13-h-test-response.md) | Independent test-package findings and fixes |
 | [Requirements](docs/requirements/) | Original SRS and diagram source materials |
-| [Warehouse/Company/Customer Manual](docs/WMS使用手冊-倉庫團隊-公司-客戶.docx) | Traditional Chinese user manual |
-| [Customer/Warehouse/Company Guide](docs/WMS使用指南-客戶-倉庫內部-公司.docx) | Traditional Chinese user guide |
+
 
 ---
 
@@ -235,7 +233,6 @@ Final presentation slides and the recorded walkthrough will be linked here after
 | I want to… | Go to |
 | :--- | :--- |
 | Check what needs installing | [Requirements](#requirements) |
-| Run the free local demo | [Local demo (Firebase Emulator)](#local-demo-firebase-emulator) |
 | Connect to the real Firebase project | [Production Firebase](#production-firebase) |
 | Sign in with a demo account | [Demo Accounts](#demo-accounts) |
 | Run the test suites | [Test Commands](#test-commands) |
