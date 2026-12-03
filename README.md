@@ -203,30 +203,7 @@ Final presentation slides and the recorded walkthrough will be linked here after
 
 ---
 
-## Documentation
 
-| Document | Contents |
-| :--- | :--- |
-| [Group 38 Project Report (PDF)](docs/Group38-Project%20Report.pdf) | Full course report: introduction, requirements, design, implementation, testing and evolution |
-| [Group 38 Project Report (Word)](docs/Group38-Project%20Report.docx) | Editable report source |
-| [Project Report (Markdown)](docs/Group38-Project%20Report.md) | Viewable Markdown copy of the report |
-| [Tech Stack](docs/01-tech-stack.md) | Stack decisions and architecture notes |
-| [Repository Structure & Git Workflow](docs/02-repo-structure-and-git-workflow.md) | Branching, commits, PR conventions |
-| [API Conventions](docs/03-api-conventions.md) | Callable request/response conventions and error mapping |
-| [F Module Blueprint](docs/04-f-module-blueprint.md) | Order, fulfilment, dispatch and tracking design |
-| [Firebase Blueprint](docs/05-f-firebase-blueprint.md) | Collections, callables, transactions and security design |
-| [Setup Checklist](docs/06-g-setup-checklist.md) | Firebase, hosting, CI and environment setup |
-| [Implementation Status](docs/07-f-implementation-status.md) | Delivered features, test evidence and remaining work |
-| [User Guide](docs/08-user-guide.md) | End-to-end walkthrough for warehouse, company and customer users |
-| [Database README](database/README.md) | Firestore rules, indexes, storage rules and seed data |
-| [Database Guide](docs/09-database-guide.md) | Firestore data model and query examples |
-| [Logbook](docs/10-logbook.md) | Team logbook and milestone record |
-| [Demo Checklist](docs/11-demo-checklist.md) | Step-by-step demo script |
-| [Test Response](docs/13-h-test-response.md) | Independent test-package findings and fixes |
-| [Requirements](docs/requirements/) | Original SRS and diagram source materials |
-
-
----
 
 ## Operation Guide
 
