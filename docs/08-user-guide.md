@@ -44,7 +44,7 @@ npm ci
 # 三個 terminal 分別執行：
 npm run emulators        # terminal 1；需要 Java 21
 npm run seed             # terminal 2；第一次或要重置資料時
-npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
+npm run dev:web:emulator # terminal 3；讀 frontend/.env.emulator
 ```
 
 ### 2.3 開啟
@@ -55,7 +55,7 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 | Firebase Emulator UI | <http://localhost:4000/> | 官方英文介面；看 Auth／Functions／Storage |
 | 資料檢視（我們的 App） | <http://localhost:5173/admin/data> | Manager 專用；Firestore 中英資料檢視 |
 
-> 本機 Demo 請用 `npm run dev:web:emulator`（Emulator 模式）；`npm run dev:web` 會讀 `web/.env` 連真實 Firebase。
+> 本機 Demo 請用 `npm run dev:web:emulator`（Emulator 模式）；`npm run dev:web` 會讀 `frontend/.env` 連真實 Firebase。
 
 ---
 
@@ -157,7 +157,7 @@ npm run dev:web:emulator # terminal 3；讀 web/.env.emulator
 
 > 這是精確查詢，不支援全文搜尋或模糊搜尋。  
 > 地圖 marker 依時間順序編號，藍線連接配送路線並標示方向；點擊 marker 可看狀態、地點、說明、時間與來源。相同座標的事件會自動散開，避免互相遮蓋。  
-> 地圖需要 `web/.env` 的 `VITE_GOOGLE_MAPS_API_KEY`，且 key 所屬 GCP 專案要啟用 Maps JavaScript API／billing；未設定或授權失敗時會顯示提示，時間軸仍正常。只有帶 `lat`／`lng` 的追蹤事件會標在地圖上。  
+> 地圖需要 `frontend/.env` 的 `VITE_GOOGLE_MAPS_API_KEY`，且 key 所屬 GCP 專案要啟用 Maps JavaScript API／billing；未設定或授權失敗時會顯示提示，時間軸仍正常。只有帶 `lat`／`lng` 的追蹤事件會標在地圖上。  
 > 派送單詳情頁（`/coordinator/dispatch-orders/:dispatchNo`）也顯示同一張地圖；Manager 在「新增追蹤事件」可選填緯度／經度，兩者需同時填寫。
 
 ---
@@ -362,7 +362,7 @@ npm run seed            # 重置 demo 資料
 | Port 5173／4000 被佔用 | 舊的 dev server／emulator | 關掉舊 terminal 或程序 |
 | Emulator UI 不是中文 | 官方 UI 只有英文 | 用 `/admin/data` 或瀏覽器翻譯 |
 | 標籤 PDF 中文變空白／方塊 | 預設字型只有 Latin | 設定 `LABEL_FONT_PATH` 指向 CJK TTF／OTF |
-| 地圖顯示「未設定 API key」 | `VITE_GOOGLE_MAPS_API_KEY` 為空 | 建 Maps JavaScript API key 並填入 `web/.env`；不影響時間軸 |
+| 地圖顯示「未設定 API key」 | `VITE_GOOGLE_MAPS_API_KEY` 為空 | 建 Maps JavaScript API key 並填入 `frontend/.env`；不影響時間軸 |
 | 地圖顯示 Oops!／「Google Maps 驗證失敗」 | key 無效、Maps JavaScript API 未啟用、未開 billing 或 referrer 不允許 | 到 GCP Console 啟用 Maps JavaScript API、確認 billing 與 key 的 HTTP referrer 限制；不影響時間軸 |
 | `test:e2e` 說找不到瀏覽器 | 未安裝 Chromium | `npm run playwright:install` |
 | Staff 看不到庫存選單 | 帳號角色不是 Staff／Manager | 用 `staff@wms.local` 或 `manager@wms.local` |

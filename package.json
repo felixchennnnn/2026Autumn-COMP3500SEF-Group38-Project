@@ -4,9 +4,9 @@
   "private": true,
   "description": "WMS Phase 1 — React + Firebase (Auth / Firestore / Cloud Functions)",
   "workspaces": [
-    "packages/shared",
-    "functions",
-    "web"
+    "shared",
+    "backend",
+    "frontend"
   ],
   "scripts": {
     "build": "npm run build -w @wms/functions && npm run build -w @wms/web",
@@ -18,10 +18,10 @@
     "test:e2e": "firebase emulators:exec --project demo-wms --only auth,firestore,functions,storage \"npm run seed && playwright test\"",
     "playwright:install": "playwright install chromium",
     "emulators": "firebase emulators:start --project demo-wms --only auth,firestore,functions,storage",
-    "seed": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx seed/seed.ts",
-    "seed:real": "cross-env GCLOUD_PROJECT=wms-phase1-prod ALLOW_REAL_SEED=true tsx seed/seed.ts",
-    "repair:packer": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx scripts/repair-packer.ts",
-    "repair:packer:real": "cross-env GCLOUD_PROJECT=wms-phase1-prod ALLOW_REAL_FIX=true tsx scripts/repair-packer.ts",
+    "seed": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx database/seed/seed.ts",
+    "seed:real": "cross-env GCLOUD_PROJECT=wms-phase1-prod ALLOW_REAL_SEED=true tsx database/seed/seed.ts",
+    "repair:packer": "cross-env GCLOUD_PROJECT=demo-wms FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 tsx backend/scripts/repair-packer.ts",
+    "repair:packer:real": "cross-env GCLOUD_PROJECT=wms-phase1-prod ALLOW_REAL_FIX=true tsx backend/scripts/repair-packer.ts",
     "dev:web": "npm run dev -w @wms/web",
     "dev:web:emulator": "npm run dev -w @wms/web -- --mode emulator",
     "dev:web:e2e": "npm run dev -w @wms/web -- --mode e2e --port 5174",

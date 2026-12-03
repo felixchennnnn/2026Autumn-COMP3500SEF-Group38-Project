@@ -1,6 +1,8 @@
 # 02 — GitHub 建倉、目錄結構與分支策略
 
-> ⚠️ **部分歷史文件（2026-10-24）**：GitHub Flow、分支命名、Conventional Commits 與 PR 規範仍然適用；但目錄結構已改為 npm workspaces（`packages/shared`、`functions`、`web`），NestJS 的 `apps/api` 路徑已不存在。現行結構見 [`README.md`](../README.md)。
+> ⚠️ **部分歷史文件（2026-10-24）**：GitHub Flow、分支命名、Conventional Commits 與 PR 規範仍然適用；但目錄結構已改為 npm workspaces（`shared`、`backend`、`frontend`），NestJS 的 `apps/api` 路徑已不存在。現行結構見 [`README.md`](../README.md)。
+
+> **現行結構（2026-12-03）**：`.github/`、`backend/`、`database/`、`docs/`、`frontend/`、`shared/`、`tests/`，根目錄為 `README.md`。下方 NestJS／Prisma／pnpm 樹狀圖只作歷史參考。
 
 | 項目 | 內容 |
 | --- | --- |
@@ -9,7 +11,7 @@
 | 適用對象 | E、F、G |
 | 最後更新 | 2026-10-24 |
 
-> **2026-10-30 更新**：repo 已改為 `web/`、`functions/`、`packages/shared/`、`seed/`、`tests/`；CI／部署與 Firebase 專案設定見 [`06-g-setup-checklist.md`](./06-g-setup-checklist.md)。本文件的 `apps/api`／Prisma／Docker 結構只作歷史參考。
+> **2026-10-30 更新（2026-12-03 重構）**：repo 已改為 `frontend/`、`backend/`、`shared/`、`database/seed/`、`tests/`；CI／部署與 Firebase 專案設定見 [`06-g-setup-checklist.md`](./06-g-setup-checklist.md)。本文件的 `apps/api`／Prisma／Docker 結構只作歷史參考。
 
 ---
 

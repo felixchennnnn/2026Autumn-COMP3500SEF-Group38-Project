@@ -86,18 +86,18 @@ Auth         ├─ orders / fulfillment      └─ labels/{packageNo}.pdf
 ```json
 {
   "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "rules": "database/firestore.rules",
+    "indexes": "database/firestore.indexes.json"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "database/storage.rules"
   },
   "functions": {
     "source": "functions",
     "runtime": "nodejs22"
   },
   "hosting": {
-    "public": "web/dist",
+    "public": "frontend/dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]
   },
@@ -116,7 +116,7 @@ Auth         ├─ orders / fulfillment      └─ labels/{packageNo}.pdf
 
 ```text
 wms/
-├─ web/                         # React + TS + Vite
+├─ frontend/                         # React + TS + Vite
 │  ├─ src/
 │  │  ├─ app/                   # router、providers、layout
 │  │  ├─ features/
@@ -132,7 +132,7 @@ wms/
 │  ├─ index.html
 │  ├─ vite.config.ts
 │  └─ package.json
-├─ functions/                   # Cloud Functions v2（F + E）
+├─ backend/                   # Cloud Functions v2（F + E）
 │  ├─ src/
 │  │  ├─ index.ts
 │  │  ├─ core/                  # 純狀態機、validator（可單元測試）
@@ -152,11 +152,11 @@ wms/
 │  └─ data/
 ├─ tests/
 │  ├─ rules/                    # @firebase/rules-unit-testing
-│  ├─ functions/                # emulator integration
+│  ├─ backend/                # emulator integration
 │  └─ e2e/                      # Playwright（可選）
-├─ firestore.rules
-├─ firestore.indexes.json
-├─ storage.rules
+├─ database/firestore.rules
+├─ database/firestore.indexes.json
+├─ database/storage.rules
 ├─ firebase.json
 ├─ .firebaserc
 ├─ package.json                 # npm workspaces
@@ -164,8 +164,8 @@ wms/
 ```
 
 > 不再有 `apps/api`、`prisma/`、`docker-compose.yml`、`infra/`。  
-> `packages/shared` 用 npm workspaces；functions 與 web 都 import 同一份 enum／型別／zod schema。  
-> **部署注意**：Firebase CLI 只會安裝 `functions/` 的 dependencies；functions import `packages/shared` 時，請在 `functions` 的 `predeploy` 用 esbuild／tsup 把 shared bundle 進 `lib/`，或把 shared 發佈成私有 package。不要假設 workspace symlink 在 deploy 時一定存在。
+> `shared` 用 npm workspaces；functions 與 web 都 import 同一份 enum／型別／zod schema。  
+> **部署注意**：Firebase CLI 只會安裝 `backend/` 的 dependencies；functions import `shared` 時，請在 `functions` 的 `predeploy` 用 esbuild／tsup 把 shared bundle 進 `lib/`，或把 shared 發佈成私有 package。不要假設 workspace symlink 在 deploy 時一定存在。
 
 ---
 
@@ -575,7 +575,7 @@ order_items.packedQty = 已封箱的數量；全部等於 pickedQty → order PA
 dispatch.status = HANDED_OVER 時，所有 packages 必須 LABELED
 ```
 
-### 3.7 複合索引（`firestore.indexes.json`）
+### 3.7 複合索引（`database/firestore.indexes.json`）
 
 ```json
 {
@@ -1111,9 +1111,9 @@ export interface InventoryPort {
 
 ### 6.2 實作位置
 
-- `functions/src/inventory/inventory.port.ts`（介面，E 提供）
-- `functions/src/inventory/inventory.service.ts`（E 實作）
-- F 在 `functions/src/modules/dispatch/handover.service.ts` import；**不要**呼叫另一支 Cloud Function。
+- `backend/src/inventory/inventory.port.ts`（介面，E 提供）
+- `backend/src/inventory/inventory.service.ts`（E 實作）
+- F 在 `backend/src/modules/dispatch/handover.service.ts` import；**不要**呼叫另一支 Cloud Function。
 
 ### 6.3 E 的資料模型（建議）
 
@@ -1150,7 +1150,7 @@ stockMovements/{autoId}
 
 ## 7. Security rules
 
-### 7.1 `firestore.rules` 草稿
+### 7.1 `database/firestore.rules` 草稿
 
 ```js
 rules_version = '2';
@@ -1299,7 +1299,7 @@ service cloud.firestore {
 
 > Security rules 是 **document-level**，不是 field-level。所以成本放 `orderCosts`；不要把 driver phone 放在 Packer 可讀的 dispatch 文件（本 blueprint 只 denormalize `carrierName`／`plateNo`）。
 
-### 7.2 `storage.rules` 草稿
+### 7.2 `database/storage.rules` 草稿
 
 ```js
 rules_version = '2';
@@ -1452,7 +1452,7 @@ useEffect(() => onAuthStateChanged(auth, async (u) => {
 ### 9.4 Firebase 初始化
 
 ```ts
-// web/src/lib/firebase.ts
+// frontend/src/lib/firebase.ts
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
@@ -1488,7 +1488,7 @@ if (import.meta.env.DEV) {
 - **錯誤**：把 `HttpsError.details.code` 映射成使用者訊息；`VERSION_CONFLICT`／`INVALID_STATE` → 重新 fetch 並提示。
 - **分頁**：`limit(20)` + `startAfter(lastDoc)`；不要用 offset。
 - **搜尋**：`searchDispatches` callable（精確匹配 dispatchNo／orderNo／trackingNo）；不要做 full-text。
-- **表單**：React Hook Form + zod（schema 與 functions 共用 `packages/shared`）。
+- **表單**：React Hook Form + zod（schema 與 functions 共用 `shared`）。
 - **標籤**：`generateLabel` 回 `pdfUrl`；`window.open` 或 iframe 列印；重印按鈕再呼叫一次。
 - **地圖**：P1；`@googlemaps/js-api-loader` 載入 Google Maps JS API；只顯示 tracking events 的 location marker；API key 用 `VITE_GOOGLE_MAPS_API_KEY`，限制 referrer。
 
@@ -1519,7 +1519,7 @@ if (import.meta.env.DEV) {
 
 ### 10.1 方式
 
-- `seed/seed.ts` 用 `firebase-admin`；連 emulator：
+- `database/seed/seed.ts` 用 `firebase-admin`；連 emulator：
 
 ```bash
 export FIRESTORE_EMULATOR_HOST=localhost:8080
@@ -1563,7 +1563,7 @@ npm run seed
 - 包裝數量：`packagedQty`／`packedQty` 計算。
 - 車隊與承運商關係。
 - 錯誤碼映射。
-- 純函式放在 `functions/src/core/`，不 import Firebase。
+- 純函式放在 `backend/src/core/`，不 import Firebase。
 
 ### 11.2 Firestore rules 測試
 
@@ -1789,10 +1789,10 @@ jobs:
 ### 16.4 實作 checklist（F）
 
 - [ ] Firebase project／emulator 可用；Blaze + budget alert。
-- [ ] `firestore.rules`／`storage.rules`／`firestore.indexes.json` 已部署到 dev。
-- [ ] `packages/shared` 的 enums／types／zod schema。
-- [ ] `functions/src/core/` 狀態機與 validator + 單元測試。
-- [ ] `functions/src/inventory/` 契約（E）與 fake（F 測試）。
+- [ ] `database/firestore.rules`／`database/storage.rules`／`database/firestore.indexes.json` 已部署到 dev。
+- [ ] `shared` 的 enums／types／zod schema。
+- [ ] `backend/src/core/` 狀態機與 validator + 單元測試。
+- [ ] `backend/src/inventory/` 契約（E）與 fake（F 測試）。
 - [ ] `startPickList`／`completePickList`。
 - [ ] `createPackage`／`addPackageItems`／`sealPackage`／`generateLabel`。
 - [ ] `createDispatch`／`assignCarrierFleet`。

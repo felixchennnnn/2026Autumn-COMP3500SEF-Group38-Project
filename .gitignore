@@ -19,7 +19,7 @@ out/
 .turbo/
 .cache/
 *.tsbuildinfo
-functions/lib/
+backend/lib/
 .firebase/
 firebase-debug.log
 firebase-debug.*.log
@@ -46,8 +46,8 @@ yarn-error.log*
 .env.*
 !.env.example
 !**/.env.example
-!web/.env.e2e
-!web/.env.emulator
+!frontend/.env.e2e
+!frontend/.env.emulator
 *.pem
 *.key
 *.p12
@@ -97,9 +97,6 @@ temp/
 # 標籤 PDF、匯出檔屬執行期產物；請勿提交
 generated/
 exports/
-
-# ---------- Docker local overrides ----------
-infra/compose/docker-compose.override.yml
 
 # ---------- Package artifacts ----------
 *.tgz

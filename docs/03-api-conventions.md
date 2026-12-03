@@ -70,7 +70,7 @@ Idempotency-Key: <required for selected POST>
 
 ### 4.2 角色
 
-角色 enum 放 `packages/shared/src/roles.ts`：
+角色 enum 放 `shared/src/roles.ts`：
 
 ```ts
 export enum Role {
@@ -313,7 +313,7 @@ POST /api/v1/dispatch-orders/:id/cancel
 | `RATE_LIMITED` | 429 | 請求過多 | 稍後重試 |
 | `INTERNAL_ERROR` | 500 | 未預期錯誤 | 顯示 requestId 請工程師查 |
 
-> 新增錯誤碼時，同步更新本表與 `packages/shared`（若前端需要 mapping）。
+> 新增錯誤碼時，同步更新本表與 `shared`（若前端需要 mapping）。
 
 ---
 
@@ -331,7 +331,7 @@ POST /api/v1/dispatch-orders/:id/cancel
 
    ```bash
    pnpm api:types
-   # openapi-typescript docs/api/openapi.json -o packages/shared/src/api-types.ts
+   # openapi-typescript docs/api/openapi.json -o shared/src/api-types.ts
    ```
 
 5. PR 若變更 API，必須包含 `openapi.json` 與 `api-types.ts` 的更新；CI 可比對是否同步。
@@ -374,7 +374,7 @@ await this.prisma.$transaction(async (tx) => {
 ### 12.3 契約變更流程
 
 1. 開 issue，說明哪個模組、哪個欄位／端點、為何要改。
-2. 先更新 `docs/api/openapi.json` 或 `packages/shared` 的 enum／型別。
+2. 先更新 `docs/api/openapi.json` 或 `shared` 的 enum／型別。
 3. PR 由受影響模組 owner＋G review。
 4. 後端實作 → 前端跟進 → G 跑整合測試。
 5. 禁止「先改後端，前端之後再說」的無聲變更。

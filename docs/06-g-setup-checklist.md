@@ -69,7 +69,7 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 ### 2.2 Firestore
 
 - [x] 已建立 **Native mode** database，region `asia-east1`
-- [x] `firestore.rules` 與 `firestore.indexes.json` 已部署
+- [x] `database/firestore.rules` 與 `database/firestore.indexes.json` 已部署
 - [ ] 建好後先不要手動改資料；用 `npm run seed:real`
 
 ### 2.3 Authentication
@@ -80,21 +80,21 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 - [ ] OAuth consent screen：External／Testing；加入測試 Google 帳號為 test users
 - [ ] Authorized domains：`localhost`、`wms-phase1-prod.web.app`、`wms-phase1-prod.firebaseapp.com`
 - [ ] 公司／員工測試 Google Email 寫入 `allowedUsers`：用 Manager 登入 → **使用者開通**（`/manager/allowed-users`）新增（seed 的 `@wms.local` 已存在）；客戶可直接用已驗證 Google 帳號登入自助開通
-- [ ] 在 `web/.env` 設 `VITE_ENABLE_EMAIL_LOGIN=true`（Hosting build 時才會顯示 Email 表單）
+- [ ] 在 `frontend/.env` 設 `VITE_ENABLE_EMAIL_LOGIN=true`（Hosting build 時才會顯示 Email 表單）
 
 > **Emulator 支援模擬 Google 登入**：按「使用 Google 登入」→ Add new account → 輸入 seed Email（如 `manager@wms.local`）。Packer 的舊揀貨單綁 seed UID，示範 Packer 請用 email／password。詳見 [`docs/12`](./12-google-login.md)。
 
 ### 2.4 Storage
 
 - [x] Console → Storage → **Get Started** 建立 bucket
-- [x] `storage.rules` 已部署
+- [x] `database/storage.rules` 已部署
 - [ ] 標籤 PDF 路徑：`labels/{packageNo}.pdf`（部署後由函式自動建立）
 - [ ] 部署後在 Functions 設定 `LABEL_FONT_PATH`（選填，CJK 字型）
 
 ### 2.5 Cloud Functions
 
 - [x] 確認 Blaze
-- [x] Runtime：Node.js 22（`functions/package.json`／`firebase.json` 已設；Node 20 已於 2026-10-30 退役）
+- [x] Runtime：Node.js 22（`backend/package.json`／`firebase.json` 已設；Node 20 已於 2026-10-30 退役）
 - [x] Region：`asia-east1`（27 支 function 已部署）
 - [x] Artifact Registry cleanup policy：保留 7 天（避免容器映像累積費用）
 - [ ] 不要在 Console 手動改 function 設定；用 `firebase deploy`
@@ -102,7 +102,7 @@ Milestones：`M0 基礎`、`M1 讀取`、`M2 揀貨`、`M3 打包標籤`、`M4 �
 ### 2.6 Hosting
 
 - [x] Hosting site 已建立並部署：<https://wms-phase1-prod.web.app>
-- [x] `firebase.json` 的 `hosting.public` 是 `web/dist`
+- [x] `firebase.json` 的 `hosting.public` 是 `frontend/dist`
 - [x] SPA rewrite 已設定
 
 ### 2.7 Google Maps（P1）
@@ -137,16 +137,16 @@ npm run build
 
 # 第一次：建立前端 env
 copy web\.env.example web\.env   # Windows
-# cp web/.env.example web/.env   # macOS/Linux
+# cp frontend/.env.example frontend/.env   # macOS/Linux
 
 npm run emulators
 # 另一個 terminal
 npm run seed
 ```
 
-- `web/.env` 的 `VITE_FIREBASE_*` 填真實 project 的 Web app config；`VITE_USE_EMULATOR=true` 則連 emulator，`false` 連真實 Firebase。
-- 目前 `web/.env` 已填 `wms-phase1-prod`（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
-- 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web:emulator`（<http://localhost:5173>，讀 `web/.env.emulator`）。
+- `frontend/.env` 的 `VITE_FIREBASE_*` 填真實 project 的 Web app config；`VITE_USE_EMULATOR=true` 則連 emulator，`false` 連真實 Firebase。
+- 目前 `frontend/.env` 已填 `wms-phase1-prod`（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
+- 開 <http://localhost:5000>（Hosting emulator）或 `npm run dev:web:emulator`（<http://localhost:5173>，讀 `frontend/.env.emulator`）。
 - 用 `packer@wms.local` / `Dev@12345` 登入；確認 `syncMyRole` 成功。
 - 執行 rules tests：
 
@@ -189,7 +189,7 @@ firebase deploy --project dev
 - Deploy workflow 會先 `npm run build`，再 `firebase deploy`。
 - Functions 已部署：正式環境為 27 支 callable、`asia-east1`、`nodejs22`。Node 20 已於 2026-10-30 退役，若看到 `Runtime Node.js 20 was decommissioned`，請確認 `firebase.json` 為 `nodejs22`。
 - Artifact Registry cleanup policy 已設為保留 7 天；可用 `firebase functions:artifacts:setpolicy` 調整。
-- Windows 本機的 `firebase.json` predeploy 已改為 `npm --prefix functions run build`，避免 `spawn npm run build -w @wms\functions ENOENT`。
+- Windows 本機的 `firebase.json` predeploy 已改為 `npm --prefix backend run build`，避免 `spawn npm run build -w @wms\functions ENOENT`。
 - `generateLabel` 使用 `pdfkit`／`bwip-js`；若部署後回 `Cannot find module 'pdfkit'`，在 `functions` 目錄執行 `npm install --omit=dev` 或把兩個套件改為 tsup bundle。
 - 若標籤需顯示中文，設定 Functions 環境變數 `LABEL_FONT_PATH` 指向已打包的 CJK TTF／OTF。
 
@@ -236,9 +236,9 @@ firebase deploy --project dev
 | `.github/CODEOWNERS` | 待換成真實帳號 |
 | `firebase.json` | Firestore／Storage／Functions／Hosting／emulators |
 | `.firebaserc` | `demo-wms`／`wms-dev`／`wms-prod` aliases |
-| `firestore.rules`、`firestore.indexes.json`、`storage.rules` | 安全規則與索引 |
-| `seed/seed.ts` | emulator 種子資料 |
-| `tests/rules/firestore.rules.test.ts` | rules 測試 |
+| `database/firestore.rules`、`database/firestore.indexes.json`、`database/storage.rules` | 安全規則與索引 |
+| `database/seed/seed.ts` | emulator 種子資料 |
+| `tests/rules/database/firestore.rules.test.ts` | rules 測試 |
 
 ---
 

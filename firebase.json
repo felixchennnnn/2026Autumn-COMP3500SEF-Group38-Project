@@ -1,18 +1,18 @@
 {
   "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "rules": "database/firestore.rules",
+    "indexes": "database/firestore.indexes.json"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "database/storage.rules"
   },
   "functions": {
-    "source": "functions",
+    "source": "backend",
     "runtime": "nodejs22",
-    "predeploy": ["npm --prefix functions run build"]
+    "predeploy": ["npm --prefix backend run build"]
   },
   "hosting": {
-    "public": "web/dist",
+    "public": "frontend/dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]
   },

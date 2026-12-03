@@ -18,27 +18,27 @@
   因此該帳號可以進入公司後台（H-14 截圖中的 Create Company Order 對話框），但系統內已沒有啟用中的 `PACKER`。
 - **H-09 不是顯示錯誤**：頁首身分與 Manager 頁都讀同一份角色資料，如實顯示 `COMPANY_STAFF`。
 - **H-14 的連鎖效應**：`createCompanyOrder` 會為新訂單自動建立揀貨單並指派給啟用中的 Packer
-  （`functions/src/modules/company/company-orders.functions.ts`）。找不到符合 `role == PACKER && active == true`
+  （`backend/src/modules/company/company-orders.functions.ts`）。找不到符合 `role == PACKER && active == true`
   的使用者時，拋出 `INVALID_STATE { reason: 'NO_PACKER_AVAILABLE' }`。Firebase callable 將
   `failed-precondition` 映射為 HTTP 400；舊前端只顯示 `error.message`，所以畫面只有 `INVALID_STATE [400]`。
   由於是資料問題，重試必然失敗。
-- 原始碼與 seed 均定義 `packer@wms.local` 為 `PACKER`（`seed/seed.ts`、`docs/07-f-implementation-status.md`、
+- 原始碼與 seed 均定義 `packer@wms.local` 為 `PACKER`（`database/seed/seed.ts`、`docs/07-f-implementation-status.md`、
   `docs/08-user-guide.md`），因此判定為**非有意變更**，應還原。
 
 ## 3. 本次程式修復
 
 | 檔案 | 變更 |
 | --- | --- |
-| `functions/src/modules/auth/sync-role.functions.ts` | `syncMyRole` 以 `allowedUsers` 為唯一事實來源，重新寫入 custom claims 的 `role`／`roles`（先前只更新 `companyId`，可能殘留舊 claim，導致角色變更不同步） |
-| `functions/src/modules/auth/allowed-users.functions.ts` | 新增保護：不可移除或停用**最後一個啟用中的 PACKER**，回 `VALIDATION_ERROR { reason: 'LAST_PACKER_ROLE' }`，避免再次把倉庫鎖死 |
-| `functions/src/shared/roles.ts` | 抽出 `wouldRemoveLastActivePacker` 判斷，供 callable 與單元測試使用 |
-| `web/src/features/admin/AllowedUsersPage.tsx` | 名單中沒有啟用中的 Packer 時顯示黃色警告；錯誤訊息改為可讀文字 |
-| `web/src/lib/function-errors.ts` | 新增 callable 錯誤對照：優先顯示 `details.reason`，其次 `details.code`，最後才用原始訊息 |
-| `web/src/features/company/CompanyOrdersPage.tsx` | 建立／取消訂單改用可讀錯誤訊息；`NO_PACKER_AVAILABLE` 會提示「請先由經理開通 Packer 帳號」 |
-| `web/src/i18n/translations.ts` | 新增上述錯誤與警告的中英文文案 |
-| `scripts/repair-packer.ts`、`package.json` | 一次性修復腳本：把 `packer@wms.local` 還原為 `PACKER`（Auth claims、`allowedUsers`、`users` 單一帳號） |
+| `backend/src/modules/auth/sync-role.functions.ts` | `syncMyRole` 以 `allowedUsers` 為唯一事實來源，重新寫入 custom claims 的 `role`／`roles`（先前只更新 `companyId`，可能殘留舊 claim，導致角色變更不同步） |
+| `backend/src/modules/auth/allowed-users.functions.ts` | 新增保護：不可移除或停用**最後一個啟用中的 PACKER**，回 `VALIDATION_ERROR { reason: 'LAST_PACKER_ROLE' }`，避免再次把倉庫鎖死 |
+| `backend/src/shared/roles.ts` | 抽出 `wouldRemoveLastActivePacker` 判斷，供 callable 與單元測試使用 |
+| `frontend/src/features/admin/AllowedUsersPage.tsx` | 名單中沒有啟用中的 Packer 時顯示黃色警告；錯誤訊息改為可讀文字 |
+| `frontend/src/lib/function-errors.ts` | 新增 callable 錯誤對照：優先顯示 `details.reason`，其次 `details.code`，最後才用原始訊息 |
+| `frontend/src/features/company/CompanyOrdersPage.tsx` | 建立／取消訂單改用可讀錯誤訊息；`NO_PACKER_AVAILABLE` 會提示「請先由經理開通 Packer 帳號」 |
+| `frontend/src/i18n/translations.ts` | 新增上述錯誤與警告的中英文文案 |
+| `backend/scripts/repair-packer.ts`、`package.json` | 一次性修復腳本：把 `packer@wms.local` 還原為 `PACKER`（Auth claims、`allowedUsers`、`users` 單一帳號） |
 | `tests/integration/smoke.ts` | 新增回歸測試：① 最後一個 Packer 不可降級；② 公司建立有效訂單 → 保留庫存 + 建立指派給 Packer 的揀貨單；③ 冪等重放不重複保留 |
-| `functions/src/shared/roles.spec.ts` | `wouldRemoveLastActivePacker` 單元測試 |
+| `backend/src/shared/roles.spec.ts` | `wouldRemoveLastActivePacker` 單元測試 |
 
 ## 4. 正式環境處置（必須執行，否則 H-09／H-14 於線上仍會重現）
 

@@ -1,5 +1,7 @@
 # 10 — WMS Phase 1 開發 Logbook（E／F／G）
 
+> **2026-12-03 結構重構**：本文日誌內部分路徑（`web/`、`functions/`、`packages/shared/`、`seed/`）為重構前寫法；現行結構為 `frontend/`、`backend/`、`shared/`、`database/`、`tests/`。
+
 > 專案：Warehouse Management System（WMS）Phase 1  
 > 團隊：E（登入／使用者／庫存）、F（訂單／揀貨／打包／派送／追蹤）、G（GitHub／CI／整合／部署）  
 > 期間：2026-10-06 ～ 2026-11-15  

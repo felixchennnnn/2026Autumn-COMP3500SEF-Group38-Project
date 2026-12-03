@@ -12,28 +12,28 @@
 
 | 區域 | 檔案 | 狀態 |
 | --- | --- | --- |
-| Shared enums／status／error codes | `packages/shared/src/` | ✅ |
-| zod request schemas（含 E 庫存、地圖座標） | `packages/shared/src/schemas.ts` | ✅ |
-| 狀態機（order／pick list／package／dispatch／tracking） | `functions/src/core/*-state.ts` | ✅ |
-| 數量／車隊／discrepancy／盤點驗證 | `functions/src/core/validators.ts`、`inventory-schemas.spec.ts` | ✅ |
-| 單元測試 | `functions/src/**/*.spec.ts` | ✅ 47 tests |
-| InventoryPort 契約＋正式 Firestore 實作 | `functions/src/inventory/` | ✅ onHand／reserved／available、reservations、bin balances、movements、短揀釋放 |
-| SKU／庫位主檔 | `functions/src/modules/master-data/`、`web/src/features/masterdata/` | ✅ Manager CRUD、版本鎖、barcode 唯一 |
-| Reservation 生命週期 | `functions/src/modules/inventory/reservation.functions.ts` | ✅ reserve／release／reconcile |
+| Shared enums／status／error codes | `shared/src/` | ✅ |
+| zod request schemas（含 E 庫存、地圖座標） | `shared/src/schemas.ts` | ✅ |
+| 狀態機（order／pick list／package／dispatch／tracking） | `backend/src/core/*-state.ts` | ✅ |
+| 數量／車隊／discrepancy／盤點驗證 | `backend/src/core/validators.ts`、`inventory-schemas.spec.ts` | ✅ |
+| 單元測試 | `backend/src/**/*.spec.ts` | ✅ 47 tests |
+| InventoryPort 契約＋正式 Firestore 實作 | `backend/src/inventory/` | ✅ onHand／reserved／available、reservations、bin balances、movements、短揀釋放 |
+| SKU／庫位主檔 | `backend/src/modules/master-data/`、`frontend/src/features/masterdata/` | ✅ Manager CRUD、版本鎖、barcode 唯一 |
+| Reservation 生命週期 | `backend/src/modules/inventory/reservation.functions.ts` | ✅ reserve／release／reconcile |
 | 例外／補償流程 | pick-list／package／dispatch／returns modules | ✅ cancel pick／cancel dispatch／void package／部分退貨 |
 | 揀貨草稿 | `savePickListDraft`、`PickListPage.tsx` | ✅ 儲存／恢復／完成或取消時清除 |
 | 標籤 PDF 欄位 | `label-pdf.ts`、`generateLabel`、seed | ✅ dispatchNo／去識別化目的地 |
 | Firestore rules／indexes／Storage rules | 根目錄 | ✅ rules 16 tests |
-| React shell／登入／role routing | `web/src/` | ✅ |
-| Packer 揀貨＋完成表單 | `web/src/features/fulfillment/PickListPage.tsx` | ✅ |
-| Pack 頁＋**正式標籤 PDF** | `PackPage.tsx`、`functions/src/modules/fulfillment/label-pdf.ts` | ✅ PDFKit＋Code128＋QR，上傳 Storage，可下載 |
-| Coordinator 建立派送／分配／交接 | `web/src/features/dispatch/` | ✅ |
-| 派送列表篩選＋cursor 分頁 | `DispatchListPage.tsx`、`firestore.indexes.json` | ✅ 狀態／車隊／建立日期 |
-| **Manager 標籤檢視** | `web/src/features/labels/LabelViewerPage.tsx` | ✅ 搜尋、重印次數、列印時間、下載 PDF |
+| React shell／登入／role routing | `frontend/src/` | ✅ |
+| Packer 揀貨＋完成表單 | `frontend/src/features/fulfillment/PickListPage.tsx` | ✅ |
+| Pack 頁＋**正式標籤 PDF** | `PackPage.tsx`、`backend/src/modules/fulfillment/label-pdf.ts` | ✅ PDFKit＋Code128＋QR，上傳 Storage，可下載 |
+| Coordinator 建立派送／分配／交接 | `frontend/src/features/dispatch/` | ✅ |
+| 派送列表篩選＋cursor 分頁 | `DispatchListPage.tsx`、`database/firestore.indexes.json` | ✅ 狀態／車隊／建立日期 |
+| **Manager 標籤檢視** | `frontend/src/features/labels/LabelViewerPage.tsx` | ✅ 搜尋、重印次數、列印時間、下載 PDF |
 | Tracking 精確搜尋＋時間軸＋**Google Maps（有 key 時）** | `TrackingPage.tsx`、`components/TrackingMap.tsx` | ✅ 編號 marker／路線＋方向箭頭／InfoWindow／重疊座標散開；派送單詳情頁同地圖；無 key 或授權失敗顯示提示，不影響時間軸 |
-| **E 庫存作業頁** | `web/src/features/inventory/InventoryPage.tsx` | ✅ 總覽／入庫／上架／盤點審批／調整／異動 |
-| Manager overview／Data Inspector | `web/src/features/orders/`、`features/admin/` | ✅ |
-| Seed（含 reservations／locations／收貨／盤點） | `seed/seed.ts` | ✅ |
+| **E 庫存作業頁** | `frontend/src/features/inventory/InventoryPage.tsx` | ✅ 總覽／入庫／上架／盤點審批／調整／異動 |
+| Manager overview／Data Inspector | `frontend/src/features/orders/`、`features/admin/` | ✅ |
+| Seed（含 reservations／locations／收貨／盤點） | `database/seed/seed.ts` | ✅ |
 | API-level smoke（F＋E＋PDF 下載） | `tests/integration/smoke.ts` | ✅ 全流程通過 |
 | Playwright 瀏覽器 E2E | `tests/e2e/`、`playwright.config.ts` | ✅ 5 tests |
 | CI／deploy／PR／issue templates | `.github/` | ✅ 含 e2e job |
@@ -71,12 +71,12 @@
 npm ci
 npm run build            # functions + web
 
-# Emulator 模式（web/.env.emulator；課程 Demo 建議）
+# Emulator 模式（frontend/.env.emulator；課程 Demo 建議）
 npm run emulators        # terminal 1
 npm run seed             # terminal 2
 npm run dev:web:emulator # terminal 3 -> http://localhost:5173
 
-# 真實 Firebase 模式（web/.env: VITE_USE_EMULATOR=false）
+# 真實 Firebase 模式（frontend/.env: VITE_USE_EMULATOR=false）
 npm run dev:web          # 直接連 wms-phase1-prod
 ```
 
@@ -133,13 +133,13 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 - [x] 建立真實 Firebase 專案 `wms-phase1-prod` 與 Web App `WMS Web`。
 - [x] 建立 `asia-east1` Firestore Native database，部署 rules／indexes。
 - [x] 設定 `.firebaserc`（`default`／`dev`／`prod` → `wms-phase1-prod`）。
-- [x] 寫入 `web/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
+- [x] 寫入 `frontend/.env` 真實 SDK config（`VITE_USE_EMULATOR=false`、`VITE_ENABLE_EMAIL_LOGIN=true`）。
 - [x] 首次 Hosting 部署：<https://wms-phase1-prod.web.app>
 - [x] 升級 Blaze（Functions／Storage 已可部署）。
 - [ ] Authentication：Email/Password 已啟用；**Google provider 尚未啟用**（2026-11-20 實測 `createAuthUri` 回 `OPERATION_NOT_ALLOWED`；請在 Console 啟用，步驟見 [`docs/12`](./12-google-login.md)）。
 - [x] Google 登入 UI、錯誤提示、Emulator 模擬 Google 登入驗證；Manager「使用者開通」頁與 `listAllowedUsers`／`upsertAllowedUser`（2026-11-20 完成並部署；正式站以 `manager@wms.local` 驗證頁面可載入）。
 - [x] 客戶自助開通：`syncMyRole` 在無 `allowedUsers` 且 Email 已驗證時自動建立 CUSTOMER（`selfProvisioned`）；公司／員工角色仍只能由 Manager 指派；停用帳號不能自助重建（2026-11-20 完成並部署）。
-- [x] Storage：bucket 已建立，`storage.rules` 已部署。
+- [x] Storage：bucket 已建立，`database/storage.rules` 已部署。
 - [x] `firebase deploy --only functions,storage`：17 支 Functions（nodejs22）＋ Storage rules 成功。
 - [x] P1 新增 callable 已部署；正式環境共 27 支 Functions。
 - [x] `npm run seed:real` 已完成（2026-11-12）：4 帳號、6 訂單、2 揀貨單、3 SKU、7 庫位、5 packages、2 dispatches、label PDF。
@@ -156,7 +156,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 
 ### 3.2 執行期選項
 
-- **Google Maps**：程式已完成；需在 `web/.env` 設 `VITE_GOOGLE_MAPS_API_KEY`，並在 GCP 專案啟用 Maps JavaScript API（含 billing）才會顯示地圖。未設定或授權失敗時顯示提示並保留時間軸；Manager 新增追蹤事件可選填經緯度。
+- **Google Maps**：程式已完成；需在 `frontend/.env` 設 `VITE_GOOGLE_MAPS_API_KEY`，並在 GCP 專案啟用 Maps JavaScript API（含 billing）才會顯示地圖。未設定或授權失敗時顯示提示並保留時間軸；Manager 新增追蹤事件可選填經緯度。
 - **標籤 PDF 中文字型**：預設 Helvetica 只含 Latin。若客戶名稱含中文，部署時設 `LABEL_FONT_PATH` 指向 TTF／OTF（例如 Noto Sans TC），並把字型檔一併打包。
 - **Cloud Functions 依賴**：`pdfkit`／`bwip-js` 目前由 tsup external，部署時確認 `functions` 的 `node_modules` 或 npm install 能解析這兩個套件（見 §5 風險）。
 
@@ -172,10 +172,10 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 ## 4. 檔案地圖（更新後）
 
 ```text
-packages/shared/src/
+shared/src/
   roles.ts / statuses.ts / types.ts / schemas.ts / errors.ts
 
-functions/src/
+backend/src/
   core/                     state machines + tracking + validators + tests
   inventory/                InventoryPort + Firestore implementation + fake
   modules/auth/             syncMyRole
@@ -187,12 +187,12 @@ functions/src/
   modules/returns/           createReturn
   shared/                   firestore, storage, roles, appError, idempotency, audit, master-data
 
-web/src/
+frontend/src/
   app/ components/ i18n/ lib/
   features/auth/ fulfillment/ orders/ dispatch/ tracking/ inventory/ masterdata/ labels/ admin/
 
-firestore.rules / firestore.indexes.json / storage.rules
-seed/seed.ts
+database/firestore.rules / database/firestore.indexes.json / database/storage.rules
+database/seed/seed.ts
 tests/rules/ tests/integration/ tests/e2e/
 .github/workflows/ci.yml, deploy.yml
 playwright.config.ts
@@ -205,7 +205,7 @@ playwright.config.ts
 - **主檔先行**：`receiveInbound`／`putAway`／`submitCycleCount`／`adjustStock` 現在會驗證 `skus`／`locations`；舊資料需先跑 `npm run seed`（或 `seed:real`）建立主檔，否則會回 `SKU_NOT_FOUND`／`LOCATION_NOT_FOUND`。
 - **對帳交易大小**：`reconcileInventory` 一次讀取全部 inventory／locations／ACTIVE reservations；資料量大時需改成逐 SKU 或分批。
 - **部分退貨**：`createReturn` 以 `returnNo` 為 idempotency key；累計已退量不可超過派送量，全部退完才把派送單／訂單轉 `RETURNED`。退貨檢驗／報廢尚未支援。
-- **Functions 部署與 monorepo**：functions 以 tsup 打包 `packages/shared` 與 zod；`firebase-admin`、`firebase-functions`、`pdfkit`、`bwip-js` 為 external。若部署出現 `Cannot find module`，先確認 `functions/lib/index.js` 與 functions 的 `node_modules`。
+- **Functions 部署與 monorepo**：functions 以 tsup 打包 `shared` 與 zod；`firebase-admin`、`firebase-functions`、`pdfkit`、`bwip-js` 為 external。若部署出現 `Cannot find module`，先確認 `backend/lib/index.js` 與 functions 的 `node_modules`。
 - **Firestore rules 查詢限制**：前端 query 必須帶符合 rules 的 filter；新增 collection 已同步 rules 與 indexes。
 - **Transaction read-before-write**：`planConsume`／`assertReservation` 只讀，`applyConsume` 只寫；新增 E callable 亦遵守。
 - **500-doc transaction 上限**：目前 demo 資料量小；大量品項需分批。

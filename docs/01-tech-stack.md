@@ -54,7 +54,7 @@
 ### 3.1 TypeScript 全端
 
 - 前端與後端共用語言，E／F／G 可以互相 review、互相支援。
-- `packages/shared` 放角色、狀態 enum、API 型別，避免前端與後端各寫一份、改一邊忘一邊。
+- `shared` 放角色、狀態 enum、API 型別，避免前端與後端各寫一份、改一邊忘一邊。
 - NestJS 的模組化結構天然對應 WMS 的 bounded context（auth、inventory、orders、dispatch），比 Express 自由但容易長成義大利麵的專案更適合三人協作。
 
 ### 3.2 NestJS 模組化單體
@@ -153,7 +153,7 @@
 1. 每個模組只直接寫自己擁有的表。
 2. 跨模組讀寫一律透過對方的 **Service／Port**，不要跨模組直接 `prisma.inventory...`。
 3. 需要原子性的跨模組操作（例如交接＋扣庫存）由呼叫方開啟交易，**把 `tx` 傳進被呼叫方的 service**。
-4. 跨模組的型別與 enum 放 `packages/shared`；不要從 `apps/api` 深處 import 另一個模組的內部檔案。
+4. 跨模組的型別與 enum 放 `shared`；不要從 `apps/api` 深處 import 另一個模組的內部檔案。
 5. 模組之間禁止循環依賴；若出現，代表邊界設計有問題，先回到 Phase 1 用例討論。
 
 ### 5.2 為什麼不是微服務
@@ -322,7 +322,7 @@ WHERE active = true;
 
 - REST/JSON，base path `/api/v1`，資源用複數名詞。
 - OpenAPI 由 `@nestjs/swagger` 產生，Swagger UI 在 `/api/docs`。
-- 前端型別由 OpenAPI 產生（`openapi-typescript`），避免手寫 DTO 漂移；`packages/shared` 放 enum、角色、狀態等穩定定義與產生的 `api-types.ts`。
+- 前端型別由 OpenAPI 產生（`openapi-typescript`），避免手寫 DTO 漂移；`shared` 放 enum、角色、狀態等穩定定義與產生的 `api-types.ts`。
 - 成功／錯誤 envelope、分頁、日期、冪等、錯誤碼詳見 [`03-api-conventions.md`](./03-api-conventions.md)。
 - 任何跨模組契約變更（例如 F 需要 E 的庫存扣減介面）必須先改文件與型別，再改實作；PR 需標註受影響模組。
 

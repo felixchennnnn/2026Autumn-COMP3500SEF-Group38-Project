@@ -1,21 +1,19 @@
-# 預設由 G 審核所有變更；F/E 的模組再細分。
-* @chenheungkuen-beep
+# Default reviewer for all changes.
+* @felixchennnnn
 
-/docs/ @chenheungkuen-beep
-/firestore.rules @chenheungkuen-beep
-/firestore.indexes.json @chenheungkuen-beep
-/.github/ @chenheungkuen-beep
+/docs/ @felixchennnnn
+/database/ @felixchennnnn
+/.github/ @felixchennnnn
 
-/functions/src/modules/fulfillment/ @chenheungkuen-beep
-/functions/src/modules/dispatch/ @chenheungkuen-beep
-/functions/src/core/tracking-state.ts @chenheungkuen-beep
-/web/src/features/fulfillment/ @chenheungkuen-beep
-/web/src/features/dispatch/ @chenheungkuen-beep
-/web/src/features/tracking/ @chenheungkuen-beep
-/web/src/components/TrackingMap.tsx @chenheungkuen-beep
+/backend/src/modules/fulfillment/ @felixchennnnn
+/backend/src/modules/dispatch/ @felixchennnnn
+/backend/src/core/tracking-state.ts @felixchennnnn
+/frontend/src/features/fulfillment/ @felixchennnnn
+/frontend/src/features/dispatch/ @felixchennnnn
+/frontend/src/features/tracking/ @felixchennnnn
+/frontend/src/components/TrackingMap.tsx @felixchennnnn
 
-# E 模組（提交前請把 @chenheungkuen-beep 換成 E 的 GitHub 帳號）
-/functions/src/inventory/ @chenheungkuen-beep
-/functions/src/modules/auth/ @chenheungkuen-beep
-/functions/src/modules/inventory/ @chenheungkuen-beep
-/web/src/features/inventory/ @chenheungkuen-beep
+/backend/src/inventory/ @felixchennnnn
+/backend/src/modules/auth/ @felixchennnnn
+/backend/src/modules/inventory/ @felixchennnnn
+/frontend/src/features/inventory/ @felixchennnnn

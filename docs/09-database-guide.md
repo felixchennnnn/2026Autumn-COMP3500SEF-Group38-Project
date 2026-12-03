@@ -237,7 +237,7 @@ await start({ pickListNo: 'PL-20261030-0001', version: 1 });
 
 ### 5.3 為什麼不能直接寫
 
-`firestore.rules` 對所有 client 寫入都是 `allow write: if false`。  
+`database/firestore.rules` 對所有 client 寫入都是 `allow write: if false`。  
 只有 Cloud Functions 的 Admin SDK 可以寫入。這樣才能保證：
 
 - 不會繞過狀態機
@@ -316,7 +316,7 @@ firebase emulators:start --import=./seed-export --export-on-exit=./seed-export -
 
 1. `wms-phase1-prod` 已建立（見 `docs/06`）
 2. 更新 `.firebaserc` 的 project ID
-3. 建立 `web/.env`（從 `web/.env.example`）：
+3. 建立 `frontend/.env`（從 `frontend/.env.example`）：
 
 ```dotenv
 VITE_FIREBASE_API_KEY=...
@@ -341,14 +341,14 @@ npm run build
 firebase deploy --project dev
 ```
 
-> `web/src/lib/firebase.ts` 只在 `npm run dev` 時連 emulator；production build 會用 `web/.env` 的真專案。
+> `frontend/src/lib/firebase.ts` 只在 `npm run dev` 時連 emulator；production build 會用 `frontend/.env` 的真專案。
 
 ---
 
 ## 9. 索引與查詢限制
 
 - 單欄位查詢：Firestore 自動索引
-- 複合查詢（`where` + `orderBy`、多個 `where`）：需要 `firestore.indexes.json` 的複合索引
+- 複合查詢（`where` + `orderBy`、多個 `where`）：需要 `database/firestore.indexes.json` 的複合索引
 - 部署索引：
 
 ```bash
@@ -393,7 +393,7 @@ firebase deploy --project dev --only firestore:indexes
 | `INSUFFICIENT_AVAILABLE_STOCK` | 庫存不足／庫位量不足 | 檢查 `inventory/{skuId}` 與 `inventoryLocations` |
 | `找不到訂單的庫存保留紀錄` | `reservations/{orderNo}` 不存在 | 補 reservation 或重跑 seed |
 | `標籤 PDF 上傳失敗` | Storage emulator 未啟動／bucket 權限 | 確認 `--only ...,storage` 與 `STORAGE_EMULATOR_HOST` |
-| 查詢需要 index | 複合查詢缺少索引 | 部署 `firestore.indexes.json` 或看 console 的 index link |
+| 查詢需要 index | 複合查詢缺少索引 | 部署 `database/firestore.indexes.json` 或看 console 的 index link |
 | 資料不見 | emulator 重啟 | `npm run seed` |
 | 手改後流程壞掉 | 直接改 status／version／counter | `npm run seed` 重置 |
 

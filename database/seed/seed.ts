@@ -21,7 +21,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import { renderLabelPdf } from '../functions/src/modules/fulfillment/label-pdf';
+import { renderLabelPdf } from '../../backend/src/modules/fulfillment/label-pdf';
 
 if (!useRealProject && !hasExplicitEmulator) {
   throw new Error('Refusing to seed a real Firestore. Use the emulator or set ALLOW_REAL_SEED=true.');

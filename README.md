@@ -4,8 +4,7 @@
 
 A web-based Warehouse Management System (WMS) MVP for inventory, receiving and put-away, cycle counts, order fulfilment, packing and PDF labels, dispatch and handover, delivery tracking, and customer/company self-service portals. The system is built as an npm-workspaces monorepo with **React 19 + TypeScript** on the front end and **Firebase (Auth, Firestore, Cloud Functions v2, Storage, Hosting)** on the back end.
 
-> **Live demo:** <https://wms-phase1-prod.web.app>  
-
+> **Live demo:** <https://wms-phase1-prod.web.app>
 
 ---
 
@@ -46,7 +45,7 @@ Source: [COMP3500SEF Group Project Report (Group 38)](docs/Group38-Project%20Rep
 | :--- | :---: | :--- |
 | Frontend | 🟢 Done | React 19 + TypeScript + Ant Design role portals; Chinese/English UI; loading, empty and error states; Playwright E2E coverage |
 | Backend | 🟢 Done | 39 callable Cloud Functions (Node.js 22) for orders, fulfilment, dispatch, tracking, inventory, returns, company and user administration |
-| Data | 🟢 Done | Firestore collections, composite indexes, security rules and reproducible seed data (`seed/seed.ts`) |
+| Data | 🟢 Done | Firestore collections, composite indexes, security rules and reproducible seed data (`database/seed/seed.ts`) |
 | Testing | 🟢 Done | TypeScript typecheck, 72 unit tests, 18 rules tests, API smoke suite, 15 Playwright E2E tests, GitHub Actions CI |
 | Delivery | 🟢 Done | Hosting, Functions, rules and indexes deployed to `wms-phase1-prod`; live demo available |
 | Delivery map | 🟡 Config needed | Map UI is implemented; a Google Maps JavaScript API key with the API enabled is required |
@@ -85,23 +84,23 @@ The same map appears in the tracking drawer, the customer parcel drawer and the 
 
 > The original report scoped live map tracking as a later enhancement. The current MVP includes a read-only tracking map built from recorded tracking events.
 
-> **Setup:** put a Google Maps JavaScript API key in `web/.env` as `VITE_GOOGLE_MAPS_API_KEY`, and enable **Maps JavaScript API** (plus billing) for the key's Google Cloud project. Without a working key, the timeline still works and the map shows an explanatory notice.
+> **Setup:** put a Google Maps JavaScript API key in `frontend/.env` as `VITE_GOOGLE_MAPS_API_KEY`, and enable **Maps JavaScript API** (plus billing) for the key's Google Cloud project. Without a working key, the timeline still works and the map shows an explanatory notice.
 
 ---
 
 ## Architecture
 
 ```text
-React 19 + Vite (web/)
+React 19 + Vite (frontend/)
   ├─ Ant Design + TanStack Query + React Router
   ├─ Firebase Web SDK (Auth, Firestore reads, Functions callables, Storage)
-  └─ shared Zod schemas and TypeScript types (packages/shared/)
+  └─ shared Zod schemas and TypeScript types (shared/)
                  │
                  ▼
 Firebase project (wms-phase1-prod / demo-wms emulator)
   ├─ Firebase Auth — custom claims for roles and companyId
   ├─ Firestore — business collections, rules, indexes
-  ├─ Cloud Functions v2 (Node.js 22) — all writes and workflows
+  ├─ Cloud Functions v2 (backend/, Node.js 22) — all writes and workflows
   ├─ Cloud Storage — generated PDF labels
   └─ Hosting — production web build
 ```
@@ -134,31 +133,32 @@ All client writes are denied by Firestore rules. Business operations go through 
 │   └── workflows/
 │       ├── ci.yml
 │       └── deploy.yml
-├── docs/                       # report, technical guides, user manuals
-├── functions/                  # Cloud Functions v2
-│   └── src/
-│       ├── core/               # state machines, validators, domain errors
-│       ├── modules/            # auth, orders, fulfilment, dispatch, inventory, returns, company
-│       └── shared/             # roles, idempotency, error mapping
-├── packages/
-│   └── shared/                 # Zod schemas, shared types, status constants
-├── web/                        # React application
+├── backend/                    # Cloud Functions v2 (Node.js 22)
+│   ├── src/
+│   │   ├── core/               # state machines, validators, domain errors
+│   │   ├── inventory/          # inventory port and Firestore adapter
+│   │   ├── modules/            # auth, orders, fulfilment, dispatch, inventory, returns, company
+│   │   └── shared/             # roles, idempotency, error mapping
+│   └── scripts/                # account maintenance scripts
+├── database/                   # Firestore configuration and seed data
+│   ├── firestore.rules
+│   ├── firestore.indexes.json
+│   ├── storage.rules
+│   └── seed/                   # emulator and real-project seed data
+├── docs/                       # report, technical guides, user manuals, requirements
+├── frontend/                   # React application
 │   └── src/
 │       ├── app/                # routes and providers
 │       ├── components/         # layout, TrackingMap
 │       ├── features/           # auth, fulfilment, dispatch, tracking, inventory, company, admin
 │       ├── i18n/               # Chinese/English strings
 │       └── lib/                # Firebase, callable wrapper, formatting
-├── seed/                       # emulator and real-project seed data
-├── scripts/                    # maintenance scripts (e.g. packer repair)
+├── shared/                     # Zod schemas, shared types, status constants
 ├── tests/
 │   ├── e2e/                    # Playwright suites
 │   ├── integration/            # API smoke suite
 │   └── rules/                  # Firestore rules tests
 ├── firebase.json
-├── firestore.rules
-├── firestore.indexes.json
-├── storage.rules
 ├── package.json                # npm workspaces root
 └── README.md
 ```
@@ -179,11 +179,13 @@ All client writes are denied by Firestore rules. Business operations go through 
 | [Setup Checklist](docs/06-g-setup-checklist.md) | Firebase, hosting, CI and environment setup |
 | [Implementation Status](docs/07-f-implementation-status.md) | Delivered features, test evidence and remaining work |
 | [User Guide](docs/08-user-guide.md) | End-to-end walkthrough for warehouse, company and customer users |
+| [Database README](database/README.md) | Firestore rules, indexes, storage rules and seed data |
 | [Database Guide](docs/09-database-guide.md) | Firestore data model and query examples |
 | [Logbook](docs/10-logbook.md) | Team logbook and milestone record |
 | [Demo Checklist](docs/11-demo-checklist.md) | Step-by-step demo script |
 | [Google Login Guide](docs/12-google-login.md) | Google provider and account provisioning |
 | [Test Response](docs/13-h-test-response.md) | Independent test-package findings and fixes |
+| [Requirements](docs/requirements/) | Original SRS and diagram source materials |
 | [Warehouse/Company/Customer Manual](docs/WMS使用手冊-倉庫團隊-公司-客戶.docx) | Traditional Chinese user manual |
 | [Customer/Warehouse/Company Guide](docs/WMS使用指南-客戶-倉庫內部-公司.docx) | Traditional Chinese user guide |
 
@@ -203,7 +205,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 
 ```bash
 npm ci
-npm run build           # builds functions/lib for the emulator
+npm run build           # builds backend/lib for the emulator
 
 # terminal 1
 npm run emulators       # Auth, Firestore, Functions, Storage
@@ -219,12 +221,12 @@ Open <http://localhost:5173>. The Emulator UI runs at <http://localhost:4000>.
 
 ### Production Firebase
 
-1. Copy `web/.env.example` to `web/.env` and fill in the Firebase Web SDK config.
+1. Copy `frontend/.env.example` to `frontend/.env` and fill in the Firebase Web SDK config.
 2. Set `VITE_USE_EMULATOR=false` and `VITE_ENABLE_EMAIL_LOGIN=true` if the email form is needed.
 3. Set `VITE_GOOGLE_MAPS_API_KEY` for the delivery map.
 4. Run `npm run dev:web`.
 
-The deployed project is `wms-phase1-prod` (see `.firebaserc`); its Web SDK config is written to the local, gitignored `web/.env`.
+The deployed project is `wms-phase1-prod` (see `.firebaserc`); its Web SDK config is written to the local, gitignored `frontend/.env`.
 
 ### Demo Accounts
 
@@ -278,7 +280,7 @@ npm run deploy:dev       # firebase deploy --project dev (wms-phase1-prod alias)
 1. Enable **Maps JavaScript API** and billing for the Google Cloud project that owns the key.
 2. Restrict the key to HTTP referrers such as `http://localhost:5173/*`, `https://wms-phase1-prod.web.app/*` and `https://wms-phase1-prod.firebaseapp.com/*`.
 3. Allow **Maps JavaScript API** in the key's API restrictions (or disable key restrictions for the course demo).
-4. Put the key in `web/.env` as `VITE_GOOGLE_MAPS_API_KEY` and rebuild / redeploy if needed.
+4. Put the key in `frontend/.env` as `VITE_GOOGLE_MAPS_API_KEY` and rebuild / redeploy if needed.
 
 If the key is missing or blocked, the tracking timeline remains fully usable and the map shows a readable notice instead of failing silently.
 
@@ -288,7 +290,7 @@ If the key is missing or blocked, the tracking timeline remains fully usable and
 
 | Level | Coverage |
 | :--- | :--- |
-| Typecheck | `packages/shared`, `functions`, `web` |
+| Typecheck | `shared`, `backend`, `frontend` |
 | Unit (Vitest) | State machines, validators, tracking rules, inventory/master-data schemas, role safeguards, label PDF |
 | Rules | Firestore access control for every collection and role |
 | API smoke | End-to-end callable workflows against the emulator, including PDF download and inventory reconciliation |
@@ -327,7 +329,7 @@ GitHub Actions runs typecheck, unit tests, build, rules tests and the smoke suit
 - Branch from `main` using `feat/…`, `fix/…`, `docs/…` or `chore/…`.
 - Keep commits focused; describe the behaviour change and the verification performed.
 - Open a pull request using `.github/pull_request_template.md`; CI must pass.
-- Do not commit `web/.env`, service-account keys or generated build output.
+- Do not commit `frontend/.env`, service-account keys or generated build output.
 
 ---
 
