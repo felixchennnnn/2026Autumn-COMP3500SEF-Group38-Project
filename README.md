@@ -48,8 +48,8 @@ Source: [COMP3500SEF Group Project Report (Group 38)](docs/Group38-Project%20Rep
 | Data | 🟢 Done | Firestore collections, composite indexes, security rules and reproducible seed data (`database/seed/seed.ts`) |
 | Testing | 🟢 Done | TypeScript typecheck, 72 unit tests, 18 rules tests, API smoke suite, 15 Playwright E2E tests, GitHub Actions CI |
 | Delivery | 🟢 Done | Hosting, Functions, rules and indexes deployed to `wms-phase1-prod`; live demo available |
-| Delivery map | 🟡 Config needed | Map UI is implemented; a Google Maps JavaScript API key with the API enabled is required |
-| Google sign-in | 🟡 Config needed | Email/password demo accounts work; Google provider must be enabled in Firebase Console for Google popup login |
+| Delivery map | 🟢 Done | Map UI is implemented |
+| Google sign-in | 🟢 Done | Email/password demo accounts work |
 
 ---
 
