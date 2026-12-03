@@ -22,6 +22,7 @@ import type {
   TrackingEventStatus,
 } from '@wms/shared';
 import { db } from '../../lib/firebase';
+import { functionErrorMessage } from '../../lib/function-errors';
 import { callFunction } from '../../lib/functions';
 import { TrackingMap } from '../../components/TrackingMap';
 import { useI18n } from '../../i18n/LanguageProvider';
@@ -35,11 +36,11 @@ interface SearchValues {
   trackingNo?: string;
 }
 
-/** AntD submits untouched fields as undefined/''; send only the filled ones. */
+/** AntD submits untouched fields as undefined/''; trim and send only filled ones. */
 function cleanSearchValues(values: SearchValues): SearchValues {
-  const entries = Object.entries(values).filter(
-    ([, value]) => typeof value === 'string' && value.trim() !== '',
-  );
+  const entries = Object.entries(values)
+    .filter(([, value]) => typeof value === 'string' && value.trim() !== '')
+    .map(([key, value]) => [key, (value as string).trim()]);
   return Object.fromEntries(entries) as SearchValues;
 }
 
@@ -125,7 +126,7 @@ export function TrackingPage() {
     mutationFn: (values: SearchValues) =>
       callFunction<SearchValues, DispatchSummary[]>('searchDispatches', values),
     onError: (cause) => {
-      setError(cause instanceof Error ? cause.message : t('tracking.error'));
+      setError(functionErrorMessage(cause, t));
     },
     onSuccess: () => setError(null),
   });
@@ -227,7 +228,14 @@ export function TrackingPage() {
         <Form
           form={form}
           layout="inline"
-          onFinish={(values) => search.mutate(cleanSearchValues(values))}
+          onFinish={(values) => {
+            const cleaned = cleanSearchValues(values);
+            if (!cleaned.dispatchNo && !cleaned.orderNo && !cleaned.trackingNo) {
+              setError(t('tracking.error.empty'));
+              return;
+            }
+            search.mutate(cleaned);
+          }}
           style={{ gap: 12, flexWrap: 'wrap' }}
         >
           <Form.Item name="dispatchNo">

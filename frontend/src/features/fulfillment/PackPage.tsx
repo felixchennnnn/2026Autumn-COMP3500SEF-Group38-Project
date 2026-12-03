@@ -355,6 +355,11 @@ export function PackPage() {
     },
   ];
 
+  // A package cannot be voided once the order is in a dispatch. The backend
+  // enforces the same rule via packageDispatchLocks; hide the action so the UI
+  // does not offer a call that will be rejected.
+  const canVoidPackage = order.data?.status === 'PICKED' || order.data?.status === 'PACKED';
+
   const packageColumns: ColumnsType<PackageRow> = [
     { title: t('pack.col.packageNo'), dataIndex: 'packageNo', key: 'packageNo' },
     {
@@ -418,11 +423,12 @@ export function PackPage() {
               </Button>
             </>
           )}
-          {(pkg.status === 'OPEN' || pkg.status === 'PACKED' || pkg.status === 'LABELED') && (
-            <Button size="small" danger onClick={() => setVoidTarget(pkg)}>
-              {t('pack.action.void')}
-            </Button>
-          )}
+          {canVoidPackage &&
+            (pkg.status === 'OPEN' || pkg.status === 'PACKED' || pkg.status === 'LABELED') && (
+              <Button size="small" danger onClick={() => setVoidTarget(pkg)}>
+                {t('pack.action.void')}
+              </Button>
+            )}
         </Space>
       ),
     },

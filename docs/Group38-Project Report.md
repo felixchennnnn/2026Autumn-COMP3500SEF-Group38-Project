@@ -26,7 +26,7 @@ Hong Kong Metropolitan University
 
 ## Abstract
 
-Manual stock counts, spreadsheet hand-offs and paper delivery notes leave warehouses with stale inventory, slow order packing and weak accountability for stock movements. This report documents the Logistics Management System MVP delivered by Group 38 in COMP3500SEF. The system is a browser application built with React 19 and TypeScript, backed by Firebase Authentication, Cloud Firestore, Cloud Functions v2 (Node.js 22), Cloud Storage and Firebase Hosting. It supports role-based access for warehouse staff, packers, logistics coordinators, managers, customers and company users; inventory and bin tracking; receiving, put-away, cycle counts, reservations and stock adjustments; order picking, packing and PDF shipping labels; dispatch creation, carrier assignment and cargo handover; delivery tracking with a read-only map; and customer and company self-service portals. The delivered codebase contains 39 callable functions, shared Zod contracts and a Firestore security model that denies direct client writes. Automated verification at the time of writing covers 72 unit tests, 18 Firestore rules tests, an API smoke suite and 15 Playwright browser tests; CI runs the same gates on every pull request and push to `main`. An independent test package of 18 cases reported 16 passes and 2 failures caused by production role data rather than code logic; both were fixed and regression-tested. The report examines requirements, design, implementation, validation and planned evolution, and states the limitations of the current MVP explicitly.
+Manual stock counts, spreadsheet hand-offs and paper delivery notes leave warehouses with stale inventory, slow order packing and weak accountability for stock movements. This report documents the Logistics Management System MVP delivered by Group 38 in COMP3500SEF. The system is a browser application built with React 19 and TypeScript, backed by Firebase Authentication, Cloud Firestore, Cloud Functions v2 (Node.js 22), Cloud Storage and Firebase Hosting. It supports role-based access for warehouse staff, packers, logistics coordinators, managers, customers and company users; inventory and bin tracking; receiving, put-away, cycle counts, reservations and stock adjustments; order picking, packing and PDF shipping labels; dispatch creation, carrier assignment and cargo handover; delivery tracking with a read-only map; and customer and company self-service portals. The delivered codebase contains 39 callable functions, shared Zod contracts and a Firestore security model that denies direct client writes. Automated verification at the time of writing covers 72 unit tests, 18 Firestore rules tests, an API smoke suite and 17 Playwright browser tests; CI runs the same gates on every pull request and push to `main`. An independent test package of 18 cases reported 16 passes and 2 failures caused by production role data rather than code logic; both were fixed and regression-tested. The report examines requirements, design, implementation, validation and planned evolution, and states the limitations of the current MVP explicitly.
 
 ## 1. Introduction
 
@@ -284,10 +284,10 @@ Verification follows the requirement layers: pure unit tests for state machines,
 | Production build | `npm run build` | Pass |
 | Firestore rules | `npm run test:rules` | 18 / 18 pass |
 | API smoke | `npm run test:smoke` | Pass (order → package → dispatch → handover, inventory, PDF, master data, exceptions, user access) |
-| Browser E2E | `npm run test:e2e` | 15 / 15 pass |
+| Browser E2E | `npm run test:e2e` | 17 / 17 pass |
 | CI | GitHub Actions `ci.yml` | `test` and `e2e` jobs pass |
 
-The E2E suite covers the packer pick/package/seal flow, staff inventory operations, coordinator dispatch filters, manager master data, reservations and labels, company order creation, customer tracking and the tracking timeline/map fallback.
+The E2E suite covers the packer pick/package/seal flow, staff inventory operations, coordinator dispatch filters, manager master data, reservations and labels, company order creation, customer tracking, the tracking timeline/map fallback, localized invalid-email feedback and the dispatched-package void guard.
 
 ### 5.3 Independent Test Package
 
@@ -343,7 +343,7 @@ The maintenance workflow is: keep the emulator seed reproducible, run the CI gat
 
 ## 7. Conclusion
 
-The delivered Logistics Management System supports the core warehouse loop: inventory visibility, atomic reservations, picking and packing, PDF labels, dispatch and handover, returns and delivery tracking, with role-scoped portals for customers and companies. The codebase is backed by reproducible seed data, 72 unit tests, 18 rules tests, an API smoke suite, 15 browser tests and a CI pipeline. The independent test package exposed a real production data problem, and the team fixed both the data and the underlying claim-synchronisation weakness. The system remains an MVP: multi-warehouse operations, offline scanning, carrier integration, live GPS and advanced compliance features lie outside this release. The project demonstrates how a clear requirement set and explicit scope decisions flow through design, implementation, verification and an actionable evolution plan.
+The delivered Logistics Management System supports the core warehouse loop: inventory visibility, atomic reservations, picking and packing, PDF labels, dispatch and handover, returns and delivery tracking, with role-scoped portals for customers and companies. The codebase is backed by reproducible seed data, 72 unit tests, 18 rules tests, an API smoke suite, 17 browser tests and a CI pipeline. The independent test package exposed a real production data problem, and the team fixed both the data and the underlying claim-synchronisation weakness. The system remains an MVP: multi-warehouse operations, offline scanning, carrier integration, live GPS and advanced compliance features lie outside this release. The project demonstrates how a clear requirement set and explicit scope decisions flow through design, implementation, verification and an actionable evolution plan.
 
 ## References
 
@@ -416,7 +416,7 @@ The delivered Logistics Management System supports the core warehouse loop: inve
 | Unit tests | `backend/src/**/*.spec.ts` — 72 tests |
 | Firestore rules tests | `tests/rules/firestore.rules.test.ts` — 18 tests |
 | API smoke suite | `tests/integration/smoke.ts` |
-| Browser E2E | `tests/e2e/` — 15 tests |
+| Browser E2E | `tests/e2e/` — 17 tests |
 | CI workflow | `.github/workflows/ci.yml` |
 | Independent test package response | `docs/13-h-test-response.md` |
 

@@ -112,7 +112,7 @@ npm test                 # 64 unit tests
 npm run build            # functions + web
 npm run test:rules       # 需 emulator；16 tests
 npm run test:smoke       # 需 emulator + seed；F＋E＋PDF＋master data＋例外流程＋使用者開通
-npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
+npm run test:e2e         # emulators:exec＋seed＋Playwright（17 tests）
 ```
 
 2026-11-20 實測結果：
@@ -124,7 +124,7 @@ npm run test:e2e         # emulators:exec＋seed＋Playwright（15 tests）
 | `npm run build` | 成功 |
 | `npm run test:rules` | 18／18 passed（2026-11-20） |
 | `npm run test:smoke` | 原流程＋Manager `listAllowedUsers`／`upsertAllowedUser`（新增、停用、自我降權阻擋）全綠 |
-| `npm run test:e2e` | 15／15 passed（原 11＋Manager 開通員工、客戶自助開通、停用客戶不能自助恢復 4） |
+| `npm run test:e2e` | 17／17 passed（原 15＋invalid-email 與 dispatched-package 回歸 2） |
 
 ---
 

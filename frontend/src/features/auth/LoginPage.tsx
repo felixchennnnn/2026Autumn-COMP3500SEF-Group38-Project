@@ -87,13 +87,33 @@ export function LoginPage() {
     }
   }
 
+  function emailErrorMessage(cause: unknown): string {
+    const code = (cause as { code?: string } | null)?.code;
+    switch (code) {
+      case 'auth/invalid-email':
+        return t('login.error.invalidEmail');
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return t('login.error.invalidCredentials');
+      case 'auth/too-many-requests':
+        return t('login.error.tooManyRequests');
+      case 'auth/user-disabled':
+        return t('login.error.userDisabled');
+      case 'auth/network-request-failed':
+        return t('login.error.network');
+      default:
+        return cause instanceof Error ? cause.message : t('login.emailFailed');
+    }
+  }
+
   const handleEmailLogin = async (values: { email: string; password: string }) => {
     setSubmitting(true);
     setLocalError(null);
     try {
       await signInWithEmail(values.email, values.password);
     } catch (cause) {
-      setLocalError(cause instanceof Error ? cause.message : t('login.emailFailed'));
+      setLocalError(emailErrorMessage(cause));
     } finally {
       setSubmitting(false);
     }

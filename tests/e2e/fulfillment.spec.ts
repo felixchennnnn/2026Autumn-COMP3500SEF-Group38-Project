@@ -196,10 +196,36 @@ test('customer sees logistics progress and the pickup code', async ({ page }) =>
   await expect(page.getByText('Parcel Information')).toBeVisible();
 });
 
+test('login shows a localized message for an invalid email', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('wms.language', 'en');
+  });
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('not-an-email');
+  await page.getByLabel('Password').fill('Dev@12345');
+  await page.getByRole('button', { name: 'Sign in with test account' }).click();
+
+  await expect(page.getByText('Enter a valid email address.')).toBeVisible();
+  await expect(page.getByText(/Firebase: Error/)).toHaveCount(0);
+});
+
+test('dispatched package does not offer the void action', async ({ page }) => {
+  await login(page, 'packer@wms.local');
+  await page.goto('/packer/orders/ORD-20261030-0005/pack');
+
+  await expect(page.getByText('PKG-20261030-0005')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Void Package' })).toHaveCount(0);
+});
+
 test('tracking shows the timeline and the map fallback', async ({ page }) => {
   await login(page, 'coordinator@wms.local');
   await page.goto('/tracking');
-  await page.getByPlaceholder('Dispatch No. DSP-...').fill('DSP-20261030-0002');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(
+    page.getByText('Enter at least a dispatch, order or tracking number.'),
+  ).toBeVisible();
+
+  await page.getByPlaceholder('Dispatch No. DSP-...').fill('  DSP-20261030-0002  ');
   await page.getByRole('button', { name: 'Search' }).click();
 
   await expect(page.getByText('DSP-20261030-0002').first()).toBeVisible();

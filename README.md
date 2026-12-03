@@ -66,7 +66,7 @@ The repository follows the course's 9-person allocation table. The full scope, r
 | Frontend | 🟢 Done | React 19 + TypeScript + Ant Design role portals; Chinese/English UI; loading, empty and error states; Playwright E2E coverage |
 | Backend | 🟢 Done | 39 callable Cloud Functions (Node.js 22) for orders, fulfilment, dispatch, tracking, inventory, returns, company and user administration |
 | Data | 🟢 Done | Firestore collections, composite indexes, security rules and reproducible seed data (`database/seed/seed.ts`) |
-| Testing | 🟢 Done | TypeScript typecheck, 72 unit tests, 18 rules tests, API smoke suite, 15 Playwright E2E tests, GitHub Actions CI |
+| Testing | 🟢 Done | TypeScript typecheck, 72 unit tests, 18 rules tests, API smoke suite, 17 Playwright E2E tests, GitHub Actions CI |
 | Delivery | 🟢 Done | Hosting, Functions, rules and indexes deployed to `wms-phase1-prod`; live demo available |
 | Delivery map | 🟢 Done | Map UI is implemented |
 | Google sign-in | 🟢 Done | Email/password demo accounts work |
@@ -297,7 +297,7 @@ npm test                 # 72 unit tests (Vitest)
 npm run build            # functions (tsup) + web (Vite)
 npm run test:rules       # 18 Firestore rules tests (requires emulator)
 npm run test:smoke       # API smoke suite (requires emulator + seed)
-npm run test:e2e         # 15 Playwright tests (starts emulators, seeds, runs browser tests)
+npm run test:e2e         # 17 Playwright tests (starts emulators, seeds, runs browser tests)
 npm run playwright:install
 ```
 
