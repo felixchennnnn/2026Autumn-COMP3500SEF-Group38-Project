@@ -42,7 +42,7 @@ The repository follows the course's 9-person allocation table. The full scope, r
 | H | Liu Yueyuan | Tester (test cases) | 9% | Test-case design, functional testing and test records |
 | I | Chan Yat Fung | Tester (bug / regression) | 9% | Bug tracking, regression, test-report material and final demo verification |
 
-> Individual logbooks are each member's own work. No shared logbook or logbook templates are stored in this repository.
+
 
 ---
 
