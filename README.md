@@ -355,4 +355,4 @@ GitHub Actions runs typecheck, unit tests, build, rules tests and the smoke suit
 
 ---
 
-*COMP3500SEF Group 38 — course project. Not intended for production use.*
+
