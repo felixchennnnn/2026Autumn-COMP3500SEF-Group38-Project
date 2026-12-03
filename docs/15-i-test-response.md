@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | UI-001 | 重現：空條件搜尋顯示 `VALIDATION_ERROR [400]` | 確認；前端改用 `functionErrorMessage`，並在空搜尋時顯示本地化提示 | Fixed |
 | UI-002 | 重現：無效 Email 顯示 Firebase 原始錯誤 | 確認；登入頁把 `auth/invalid-email`、`auth/invalid-credential` 等映射為中英文提示 | Fixed |
-| UI-003 | 重現：時間格式不一致 | 報告未提供頁面／欄位／實際 vs 預期格式；暫無法確認 | Need Evidence |
+| UI-003 | 重現：時間格式不一致 | 確認：Tracking 列表的「交接時間」顯示原始 ISO（`2026-10-30T05:00:00.000Z`）；已改用 `formatDateTime` | Fixed |
 | OBS-001 | 重現：空格導致無結果 | 確認；搜尋輸入一律 trim；精確搜尋需求由 B 確認 | Fixed (UX) |
 | OBS-002 | 重現：地圖停用；「未優先實作」 | 觀察成立，但分析修正：地圖 UI 已實作；失敗原因是 Google Maps API key／授權設定 | Open (config) |
 | OBS-003 | Not Confirmed as Defect | 判定修正：backend 有 `PACKAGE_IN_ACTIVE_DISPATCH` 保護，但 UI 仍在已派送 package 顯示「作廢包裝」；屬 UI/UX 缺陷 | Fixed (UI) |
@@ -21,7 +21,7 @@
 
 | 檔案 | 變更 |
 | :--- | :--- |
-| `frontend/src/features/tracking/TrackingPage.tsx` | 空搜尋先顯示本地化提示；搜尋值 trim；callable 錯誤改用 `functionErrorMessage` |
+| `frontend/src/features/tracking/TrackingPage.tsx` | 空搜尋先顯示本地化提示；搜尋值 trim；callable 錯誤改用 `functionErrorMessage`；交接時間改用 `formatDateTime` |
 | `frontend/src/features/auth/LoginPage.tsx` | 新增 email 登入 Firebase error code 對照（invalid-email、invalid-credential、too-many-requests、user-disabled、network） |
 | `frontend/src/features/fulfillment/PackPage.tsx` | 只有訂單狀態為 `PICKED`／`PACKED` 時才顯示「作廢包裝」；已派送／已交接的 package 不再提供入口 |
 | `frontend/src/i18n/translations.ts` | 新增 `tracking.error.empty`、`login.error.invalidEmail`、`login.error.invalidCredentials`、`login.error.tooManyRequests` 中英文文案 |
@@ -48,8 +48,8 @@
 - 由 G 檢查 GCP Maps JavaScript API、billing 與 key restrictions；修好後請 I 重測，並附 console error。
 
 ### UI-003 — 時間格式
-- 請 I 補充：哪個頁面／欄位、兩個實際格式、expected vs actual、截圖。
-- 確認後再統一 `formatDateTime`／`formatDate`。
+- 已確認具體例子：Tracking 列表的「交接時間」顯示原始 ISO `2026-10-30T05:00:00.000Z`，其他頁面使用本地化格式。
+- 已改用 `formatDateTime` 統一顯示；E2E 加入「不得出現 ISO 時間」的斷言。
 
 ## 5. 報告格式備註
 

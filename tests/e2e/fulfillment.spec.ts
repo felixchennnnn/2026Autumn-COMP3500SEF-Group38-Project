@@ -229,6 +229,7 @@ test('tracking shows the timeline and the map fallback', async ({ page }) => {
   await page.getByRole('button', { name: 'Search' }).click();
 
   await expect(page.getByText('DSP-20261030-0002').first()).toBeVisible();
+  await expect(page.getByText(/2026-10-30T/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Timeline' }).first().click();
 
   await expect(page.getByText('Delivery Timeline')).toBeVisible();

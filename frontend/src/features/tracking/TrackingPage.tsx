@@ -160,7 +160,11 @@ export function TrackingPage() {
     { title: t('tracking.col.carrier'), dataIndex: 'carrierName', render: (value) => value ?? t('common.dash') },
     { title: t('tracking.col.plate'), dataIndex: 'plateNo', render: (value) => value ?? t('common.dash') },
     { title: t('tracking.col.tracking'), dataIndex: 'trackingNo', render: (value) => value ?? t('common.dash') },
-    { title: t('tracking.col.handedOverAt'), dataIndex: 'handedOverAt', render: (value) => value ?? t('common.dash') },
+    {
+      title: t('tracking.col.handedOverAt'),
+      dataIndex: 'handedOverAt',
+      render: (value: unknown) => formatDateTime(value, language),
+    },
     {
       title: t('common.actions'),
       key: 'actions',
