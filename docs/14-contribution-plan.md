@@ -7,7 +7,7 @@
 ## 1. Final allocation
 
 | ID | Name | Role | Share | Repository scope |
-| :---: | :--- | :--- | :---: | :--- | :--- |
+| :---: | :--- | :--- | :---: | :--- |
 | **A** | **Liu Ya Tao** | **Team Leader + F.2** | **14%** | **F.2:** customer portal, company portal, delivery map and company integration. **Leadership:** project schedule, meeting notes, deliverable gates, architecture/integration review, GitHub and test follow-up. | 
 | B | Yim Pak Him | Requirements Analyst | 8% | Functional and non-functional requirements, actors, use cases, scope and requirement traceability. |
 | C | Liu Yizhen | System Designer (architecture / class diagrams) | 8% | System architecture, module interfaces, class diagrams and design rationale. |
