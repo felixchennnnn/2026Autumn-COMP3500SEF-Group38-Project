@@ -6,19 +6,18 @@
 
 ## 1. Final allocation
 
-| ID | Name | Role | Share | Repository scope | Evidence |
+| ID | Name | Role | Share | Repository scope |
 | :---: | :--- | :--- | :---: | :--- | :--- |
-| **A** | **Liu Ya Tao** | **Team Leader + F.2** | **14%** | **F.2:** customer portal, company portal, delivery map and company integration. **Leadership:** project schedule, meeting notes, deliverable gates, architecture/integration review, GitHub and test follow-up. | `frontend/src/features/customer/`, `frontend/src/features/company/`, `frontend/src/components/TrackingMap.tsx`, `docs/08`, `docs/11`; README/report coordination |
-| B | Yim Pak Him | Requirements Analyst | 8% | Functional and non-functional requirements, actors, use cases, scope and requirement traceability. | Report §1–2, Appendix A, `docs/requirements/`, `docs/04` requirements sections |
-| C | Liu Yizhen | System Designer (architecture / class diagrams) | 8% | System architecture, module interfaces, class diagrams and design rationale. | Report §3.1/3.3/3.5, `docs/01`, `docs/05`, `docs/figures/architecture.*` |
-| D | LO Hong Chun | System Designer (ER / sequence / data) | 8% | Firestore data model, ER/sequence views, collection fields, indexes and interface review. | Report §3.2/3.4, Appendix B, `docs/09`, `database/README.md`, `database/firestore.indexes.json` |
-| E | Chang Ruining | Developer (login + inventory) | 14% | Authentication, RBAC, `allowedUsers`, multi-role claims, inventory engine, reservations, receiving, put-away, cycle counts, adjustments and reconciliation. | `backend/src/modules/auth/`, `backend/src/inventory/`, `backend/src/modules/inventory/`, `frontend/src/features/auth/`, `frontend/src/features/inventory/`, `docs/12` |
-| F | Chen Heung Keun | Developer (orders + delivery tracking, **F.1**) | 18% | Backend mainline: state machines, 39 callable functions, transactions, optimistic locking, idempotency, audit, pick/pack/label, dispatch/handover and returns. | `backend/src/core/`, `backend/src/modules/fulfillment/`, `dispatch/`, `returns/`, `backend/src/shared/`, `frontend/src/features/fulfillment/`, `dispatch/`, `orders/`, `tracking/` |
-| G | Lai Ching Lam | Developer (GitHub / integration) | 12% | GitHub repository, CI/deploy workflows, Firebase configuration, Firestore/Storage rules, indexes, README install/run guide, integration fixes. | `.github/`, `firebase.json`, `.firebaserc`, `database/firestore.rules`, `database/firestore.indexes.json`, `database/storage.rules`, `playwright.config.ts`, `docs/06` |
-| H | Liu Yueyuan | Tester (test cases / functional testing) | 9% | Test cases for normal and abnormal paths, functional test execution, test records and fix confirmation. | `tests/`, `Member_H_Testing_Package` (18 cases), `docs/13` |
-| I | Chan Yat Fung | Tester (bug tracking / regression / report) | 9% | Bug list, regression after fixes, test-report material and final demo verification. | `docs/13` H-09/H-14 regression, `docs/11` demo checklist, final demo |
+| **A** | **Liu Ya Tao** | **Team Leader + F.2** | **14%** | **F.2:** customer portal, company portal, delivery map and company integration. **Leadership:** project schedule, meeting notes, deliverable gates, architecture/integration review, GitHub and test follow-up. | 
+| B | Yim Pak Him | Requirements Analyst | 8% | Functional and non-functional requirements, actors, use cases, scope and requirement traceability. |
+| C | Liu Yizhen | System Designer (architecture / class diagrams) | 8% | System architecture, module interfaces, class diagrams and design rationale. |
+| D | LO Hong Chun | System Designer (ER / sequence / data) | 8% | Firestore data model, ER/sequence views, collection fields, indexes and interface review. |
+| E | Chang Ruining | Developer (login + inventory) | 14% | Authentication, RBAC, `allowedUsers`, multi-role claims, inventory engine, reservations, receiving, put-away, cycle counts, adjustments and reconciliation. |
+| F | Chen Heung Keun | Developer (orders + delivery tracking, **F.1**) | 18% | Backend mainline: state machines, 39 callable functions, transactions, optimistic locking, idempotency, audit, pick/pack/label, dispatch/handover and returns. | 
+| G | Lai Ching Lam | Developer (GitHub / integration) | 12% | GitHub repository, CI/deploy workflows, Firebase configuration, Firestore/Storage rules, indexes, README install/run guide, integration fixes. | 
+| H | Liu Yueyuan | Tester (test cases / functional testing) | 9% | Test cases for normal and abnormal paths, functional test execution, test records and fix confirmation. | 
+| I | Chan Yat Fung | Tester (bug tracking / regression / report) | 9% | Bug list, regression after fixes, test-report material and final demo verification. | 
 
-**Total: 14 + 8 + 8 + 8 + 14 + 18 + 12 + 9 + 9 = 100%.**
 
 ## 2. Boundaries
 
