@@ -215,7 +215,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 | Markdown | [Group38-Project Report.md](docs/Group38-Project%20Report.md) | Viewable on GitHub |
 | Original draft | [Group38-Project Report (draft).docx](docs/requirements/Group38-Project%20Report%20%28draft%29.docx) | Preserved input document |
 
-The report follows the course structure: Abstract; introduction; requirements; design; implementation; validation and testing; evolution; conclusion; references; requirement traceability, collection summary and test-evidence appendices; and a glossary. Figures are generated from the PlantUML sources in [`docs/figures/`](docs/figures/).
+
 
 > The course allocation table sets a **1000-word limit** for the Project Report. The files above are the detailed working report; a condensed submission version is still required.
 
