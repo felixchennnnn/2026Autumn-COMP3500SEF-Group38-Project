@@ -217,7 +217,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 
 
 
-> The course allocation table sets a **1000-word limit** for the Project Report. The files above are the detailed working report; a condensed submission version is still required.
+
 
 ## Final Presentation
 
