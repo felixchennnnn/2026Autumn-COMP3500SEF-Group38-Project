@@ -368,13 +368,6 @@ GitHub Actions runs typecheck, unit tests, build, rules tests and the smoke suit
 
 ---
 
-## Contributing
 
-- Branch from `main` using `feat/…`, `fix/…`, `docs/…` or `chore/…`.
-- Keep commits focused; describe the behaviour change and the verification performed.
-- Open a pull request using `.github/pull_request_template.md`; CI must pass.
-- Do not commit `frontend/.env`, service-account keys or generated build output.
-
----
 
 
