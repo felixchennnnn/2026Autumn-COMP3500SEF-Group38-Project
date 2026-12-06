@@ -47,8 +47,4 @@
 - The **Project Logbook is an individual deliverable**. Every member A–I writes their own logbook. No shared templates are stored in this repository, and members must not copy each other's content.
 - GitHub contributors are intentionally limited to `felixchennnnn`; individual contribution claims rely on this plan, the report evidence and each member's own logbook, not on commit authors.
 
-## 5. Change history
 
-| Date | Change |
-| :--- | :--- |
-| 2026-12-03 | Replaced the old E/F/G allocation with the 9-person A–I plan; removed `docs/10-logbook.md`; added this plan. |
