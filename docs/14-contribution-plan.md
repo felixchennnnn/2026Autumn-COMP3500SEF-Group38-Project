@@ -41,10 +41,5 @@
 | CI / deployment | `.github/`, `firebase.json`, `database/*.rules` | GitHub Actions runs, Hosting deployment |
 | Report / docs | `README.md`, `docs/`, `docs/figures/` | Report PDF, README links |
 
-## 4. Report and logbook rules
-
-- The course allocation table states that the **Project Report is a collective deliverable with a 1000-word limit** (source code excluded). The current 21-page report is the detailed working report; a condensed submission version is still required.
-- The **Project Logbook is an individual deliverable**. Every member A–I writes their own logbook. No shared templates are stored in this repository, and members must not copy each other's content.
-- GitHub contributors are intentionally limited to `felixchennnnn`; individual contribution claims rely on this plan, the report evidence and each member's own logbook, not on commit authors.
 
 
