@@ -287,7 +287,7 @@ All demo accounts use the password `Dev@12345`.
 | Company Admin (MU Clothing) | `muclothing@wms.local` | `/company/orders` |
 | Multi-role (Manager + Coordinator + Staff) | `multi@wms.local` | role switch in the header |
 
-The Auth emulator also supports a mock Google account picker (Add new account → enter a seed email).
+
 
 ### Test Commands
 
