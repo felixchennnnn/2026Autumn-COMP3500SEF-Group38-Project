@@ -212,10 +212,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 | Format | Link | Notes |
 | :--- | :--- | :--- |
 | Final submission PDF | [COMP3500SEF_group_project_report.pdf](docs/COMP3500SEF_group_project_report.pdf) | 16-page final report submitted for COMP3500SEF |
-| Detailed PDF | [Group38-Project Report.pdf](docs/Group38-Project%20Report.pdf) | Extended 21-page report with figures, tables, references and appendices |
-| Word | [Group38-Project Report.docx](docs/Group38-Project%20Report.docx) | Editable source |
-| Markdown | [Group38-Project Report.md](docs/Group38-Project%20Report.md) | Viewable on GitHub |
-| Original draft | [Group38-Project Report (draft).docx](docs/requirements/Group38-Project%20Report%20%28draft%29.docx) | Preserved input document |
+
 
 
 
