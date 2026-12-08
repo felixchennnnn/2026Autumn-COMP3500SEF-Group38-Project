@@ -226,7 +226,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 - npm 10+
 - Java 21 for the Firestore emulator
 - Firebase CLI (`firebase-tools`) for emulators and deployment
-- No Docker, PostgreSQL or paid Firebase plan is required for the local demo
+
 
 ### Local demo (Firebase Emulator)
 
