@@ -220,9 +220,9 @@ All client writes are denied by Firestore rules. Business operations go through 
 
 ## Final Presentation
 
-| Item | Link | Notes |
-| :--- | :--- | :--- |
-| Presentation video | [Group 38 Project presentation](https://drive.google.com/file/d/1Uetj7ZdDOpuAoJpIybdWIo498HMjWYqa/view) | Recorded walkthrough on Google Drive (MP4, 549 MB) |
+| Item | Link |
+| :--- | :--- |
+| Presentation video | [Group 38 Project presentation](https://drive.google.com/file/d/1Uetj7ZdDOpuAoJpIybdWIo498HMjWYqa/view) |
 
 ---
 
