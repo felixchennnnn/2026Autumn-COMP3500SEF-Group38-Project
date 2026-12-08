@@ -184,9 +184,7 @@ All client writes are denied by Firestore rules. Business operations go through 
 | [`tests/e2e/`](tests/e2e/) | Playwright browser suites |
 | [`playwright.config.ts`](playwright.config.ts) | E2E configuration and web-server startup |
 | [`firebase.json`](firebase.json) | Functions, Hosting, Firestore rules/indexes and Storage rules |
-| [`docs/Group38-Project Report.pdf`](docs/Group38-Project%20Report.pdf) | Detailed report (PDF, 21 pages) |
-| [`docs/COMP3500SEF_group_project_report.pdf`](docs/COMP3500SEF_group_project_report.pdf) | Final submission report (PDF, 16 pages) |
-| [`docs/08-user-guide.md`](docs/08-user-guide.md) | End-to-end user guide |
+
 
 ---
 
