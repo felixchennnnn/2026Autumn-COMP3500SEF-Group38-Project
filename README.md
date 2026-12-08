@@ -89,24 +89,7 @@ Multi-role accounts are supported: an account can hold several roles and switch 
 
 ---
 
-## Delivery Tracking Map
 
-Tracking events can carry optional latitude/longitude. The map component:
-
-- numbers events in chronological order and colours markers by status;
-- draws the delivery route with direction arrows;
-- opens an info window with status, location, description, time and source when a marker is clicked;
-- spreads markers that share the same coordinates so every event stays selectable;
-- automatically fits the visible bounds;
-- shows a readable message when the Google Maps key is missing, restricted or the API is not enabled.
-
-The same map appears in the tracking drawer, the customer parcel drawer and the dispatch detail page. Managers can enter optional latitude/longitude when adding a tracking event.
-
-> The original report scoped live map tracking as a later enhancement. The current MVP includes a read-only tracking map built from recorded tracking events.
-
-> **Setup:** put a Google Maps JavaScript API key in `frontend/.env` as `VITE_GOOGLE_MAPS_API_KEY`, and enable **Maps JavaScript API** (plus billing) for the key's Google Cloud project. Without a working key, the timeline still works and the map shows an explanatory notice.
-
----
 
 ## Architecture
 
