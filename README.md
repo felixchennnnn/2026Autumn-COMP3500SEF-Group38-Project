@@ -201,7 +201,8 @@ All client writes are denied by Firestore rules. Business operations go through 
 | [`tests/e2e/`](tests/e2e/) | Playwright browser suites |
 | [`playwright.config.ts`](playwright.config.ts) | E2E configuration and web-server startup |
 | [`firebase.json`](firebase.json) | Functions, Hosting, Firestore rules/indexes and Storage rules |
-| [`docs/Group38-Project Report.pdf`](docs/Group38-Project%20Report.pdf) | Final report (PDF) |
+| [`docs/Group38-Project Report.pdf`](docs/Group38-Project%20Report.pdf) | Detailed report (PDF, 21 pages) |
+| [`docs/COMP3500SEF_group_project_report.pdf`](docs/COMP3500SEF_group_project_report.pdf) | Final submission report (PDF, 16 pages) |
 | [`docs/08-user-guide.md`](docs/08-user-guide.md) | End-to-end user guide |
 
 ---
@@ -210,7 +211,8 @@ All client writes are denied by Firestore rules. Business operations go through 
 
 | Format | Link | Notes |
 | :--- | :--- | :--- |
-| PDF | [Group38-Project Report.pdf](docs/Group38-Project%20Report.pdf) | Submission-ready report with figures, tables, references and appendices |
+| Final submission PDF | [COMP3500SEF_group_project_report.pdf](docs/COMP3500SEF_group_project_report.pdf) | 16-page final report submitted for COMP3500SEF |
+| Detailed PDF | [Group38-Project Report.pdf](docs/Group38-Project%20Report.pdf) | Extended 21-page report with figures, tables, references and appendices |
 | Word | [Group38-Project Report.docx](docs/Group38-Project%20Report.docx) | Editable source |
 | Markdown | [Group38-Project Report.md](docs/Group38-Project%20Report.md) | Viewable on GitHub |
 | Original draft | [Group38-Project Report (draft).docx](docs/requirements/Group38-Project%20Report%20%28draft%29.docx) | Preserved input document |
@@ -221,7 +223,9 @@ All client writes are denied by Firestore rules. Business operations go through 
 
 ## Final Presentation
 
-Final presentation slides and the recorded walkthrough will be linked here after the 2026-12-08 presentation.
+| Item | Link | Notes |
+| :--- | :--- | :--- |
+| Presentation video | [Group 38 Project presentation](https://drive.google.com/file/d/1Uetj7ZdDOpuAoJpIybdWIo498HMjWYqa/view) | Recorded walkthrough on Google Drive (MP4, 549 MB) |
 
 ---
 
